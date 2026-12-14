@@ -691,7 +691,7 @@ test('team mode verifies the token, writes a 0600 client config, and skips serve
     const requested = [];
     const fetch = async (url, init) => {
         requested.push({ url: String(url), init });
-        return { ok: true, status: 200, json: async () => ({ data: { user_id: 'alice', spaces: [{ id: 'personal', writable: true }], write_space: { id: 'personal' } } }) };
+        return { ok: true, status: 200, json: async () => ({ data: `Stored data.\n<longmemory-data>\n${JSON.stringify({ user_id: 'alice', spaces: [{ id: 'personal', writable: true }], write_space: { id: 'personal' } })}\n</longmemory-data>` }) };
     };
     const result = await install({
         repo_root: repo,

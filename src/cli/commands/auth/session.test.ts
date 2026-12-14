@@ -20,6 +20,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { run_cli_app } from '../../cli_app.js';
 import { client_config_path, write_client_config } from '../../client/client_config.js';
+import { envelope_json, parse_enveloped_json } from '../../../core/security/envelope.js';
 
 const with_home = () => {
     const home = mkdtempSync(join(tmpdir(), 'longmemory-auth-status-'));
@@ -38,7 +39,7 @@ test('auth:status reports local mode when no config exists', async () => {
     try {
         const result = run(['auth', 'status', '--json'], fixture.env);
         assert.equal(await result.done, 0);
-        const parsed = JSON.parse(result.output.join('\n'));
+        const parsed = parse_enveloped_json<any>(result.output.join('\n'));
         assert.equal(parsed.mode, 'local');
         assert.equal(parsed.configured, false);
     } finally {
@@ -51,7 +52,7 @@ test('auth:status verifies a remote config and reports the user without the toke
     const server = createServer((request, response) => {
         assert.equal(request.headers.authorization, 'Bearer lm_abcdefghijkl_secret');
         response.setHeader('content-type', 'application/json');
-        response.end(JSON.stringify({ data: { user_id: 'alice', spaces: [{ id: 'personal', writable: true }], write_space: { id: 'personal' } } }));
+        response.end(JSON.stringify({ data: envelope_json({ user_id: 'alice', spaces: [{ id: 'personal', writable: true }], write_space: { id: 'personal' } }) }));
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const address = server.address();
@@ -62,7 +63,7 @@ test('auth:status verifies a remote config and reports the user without the toke
         assert.equal(await result.done, 0);
         const text = result.output.join('\n');
         assert.ok(!text.includes('lm_abcdefghijkl_secret'));
-        const parsed = JSON.parse(text);
+        const parsed = parse_enveloped_json<any>(text);
         assert.equal(parsed.mode, 'remote');
         assert.equal(parsed.user_id, 'alice');
         assert.equal(parsed.space, null);

@@ -15,11 +15,14 @@
 
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { registered_commands, run_cli_app } from './cli_app.js';
 import { parse_enveloped_json } from '../core/security/envelope.js';
+import { create_long_memory_app } from '../server/app.js';
 
 const marker = 'Qzmarker7f3a';
 
@@ -96,6 +99,7 @@ const command_arguments = (memory_id: string): Record<string, string[]> => ({
     'port': ['--from', 'codex', '--to', 'longmemory', '--all'],
     'verify': ['--from', 'codex'],
     'auth:init': ['--user', 'alice'],
+    'auth:login': [],
     'auth:status': [],
     'auth:logout': [],
     'init': ['--dry-run'],
@@ -109,7 +113,6 @@ const not_run: Record<string, string> = {
     'mcp': 'starts a long-running MCP server; stored_text_surfaces.test.ts walks its tools and resources',
     'bench': 'runs the benchmark suite over synthetic data',
     'tui': 'is an interactive terminal program',
-    'auth:login': 'verifies a token against a running server over the network',
 };
 
 test('every CLI command prints stored text only inside one envelope, and only plain commands skip it', async (t) => {
@@ -119,11 +122,12 @@ test('every CLI command prints stored text only inside one envelope, and only pl
     const env = { HOME: home, CODEX_HOME: join(home, '.codex'), XDG_CONFIG_HOME: join(home, 'config'), XDG_DATA_HOME: join(home, 'data') };
     const db = join(home, 'project.db');
     const control_db = join(home, 'control.db');
+    const remote: Record<string, string> = {};
     const cli = async (args: string[], json: boolean) => {
         const stdout: string[] = [];
         const stderr: string[] = [];
         const control = /^(auth|users|teams|tokens|spaces)$/.test(args[0]) ? ['--control-db', control_db] : [];
-        await run_cli_app([...args, '--db', db, ...control, '--project', 'walk', ...(json ? ['--json'] : [])], env, {
+        await run_cli_app([...args, '--db', db, ...control, '--project', 'walk', ...(json ? ['--json'] : [])], args[0] === 'auth' ? { ...env, ...remote } : env, {
             stdout: (value) => stdout.push(value), stderr: (value) => stderr.push(value), terminal: !json,
         });
         return { stdout, stderr };
@@ -133,7 +137,19 @@ test('every CLI command prints stored text only inside one envelope, and only pl
         assert.equal(stderr.join(''), '', `${args.join(' ')} failed: ${stderr.join('')}`);
         return parse_enveloped_json<Record<string, any>>(stdout.join('\n'));
     };
-    await cli(['auth', 'init', '--user', 'alice'], true);
+    const { token } = await seed('auth', 'init', '--user', 'alice', '--name', `${marker} Alice`);
+    await seed('teams', 'create', 'seeded', '--name', `${marker} seeded team`);
+    await seed('teams', 'add', 'seeded', 'alice');
+    const server_app = create_long_memory_app({ config: {
+        host: '127.0.0.1', port: 0, api_key: null, control_db_path: control_db, mcp_http: false, max_payload_size: 1_048_576,
+        rate_limit: { enabled: false, window_ms: 60_000, max_requests: 100 }, log_auth: false, telemetry: true, allowed_origins: [],
+        max_active_requests: 64, embedding: null,
+        memory: { store: 'sqlite', db_path: join(home, 'server.db'), tenant_id: 'tenant-1', user_id: 'default', max_context_tokens: 2048 },
+    } });
+    const server = createServer(server_app.handler);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    t.after(async () => { await new Promise<void>((resolve) => server.close(() => resolve())); await server_app.close(); });
+    Object.assign(remote, { LONGMEMORY_SERVER_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, LONGMEMORY_TOKEN: String(token) });
     const ingested = await seed('ingest', `${marker} owns the deploy window.`);
     await seed('skill', 'create', '--id', 'skill:marker', '--name', `${marker} skill`, '--description', marker, '--triggers', marker, '--instructions-json', JSON.stringify([marker]));
     await seed('asset', 'register', '--type', 'llm_wiki', '--name', `${marker} asset`, '--description', marker, '--source-type', 'docs', '--content-ref', `longmemory://${marker}`, '--id', 'asset:marker', '--status', 'candidate');

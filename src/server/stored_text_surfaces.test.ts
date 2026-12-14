@@ -25,16 +25,16 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { create_long_memory_app, routes } from './app.js';
 import type { server_config } from './config.js';
 import { parse_enveloped_json } from '../core/security/envelope.js';
+import { control_db } from '../control/control_db.js';
 
-const api_key = 'test-key';
 const marker = 'Qzmarker7f3a';
 const project_id = 'roadmap';
 
 const config = (directory: string): server_config => ({
     host: '127.0.0.1',
     port: 0,
-    api_key,
-    control_db_path: null,
+    api_key: null,
+    control_db_path: join(directory, 'control.db'),
     mcp_http: true,
     max_payload_size: 1_048_576,
     rate_limit: { enabled: false, window_ms: 60_000, max_requests: 100 },
@@ -84,15 +84,21 @@ const values_in = (value: unknown, key: string): unknown[] => {
 // memory and a caller-chosen path through REST.
 const seeded = async () => {
     const directory = mkdtempSync(join(tmpdir(), 'longmemory-stored-text-'));
+    const control = new control_db(join(directory, 'control.db'));
+    control.create_user({ id: 'alice', display_name: `${marker} Alice` });
+    control.create_team({ id: 'core', name: `${marker} core` });
+    control.add_member('core', 'alice', 'member');
+    const auth = { authorization: `Bearer ${control.create_token({ user_id: 'alice', label: marker }).token}` };
+    control.close();
     const app = create_long_memory_app({ config: config(directory) });
     const server = createServer(app.handler);
     const base = await listen(server);
     const client = new Client({ name: 'longmemory-test', version: '0.0.0' });
-    await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { 'x-api-key': api_key } } }));
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: auth } }));
     const rest = async (method: string, path: string, body?: unknown) => {
         const response = await fetch(`${base}${path}`, {
             method,
-            headers: { 'content-type': 'application/json', 'x-api-key': api_key },
+            headers: { 'content-type': 'application/json', ...auth },
             ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         });
         return { status: response.status, text: await response.text() };

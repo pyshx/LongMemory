@@ -20,6 +20,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { run_cli_app } from '../../cli_app.js';
 import { client_config_path } from '../../client/client_config.js';
+import { envelope_json, parse_enveloped_json } from '../../../core/security/envelope.js';
 
 const with_server = async (handler: (authorization: string | undefined) => { status: number; body: unknown }) => {
     const seen: Array<string | undefined> = [];
@@ -38,7 +39,7 @@ const with_server = async (handler: (authorization: string | undefined) => { sta
 };
 
 const whoami_body = (user_id: string, spaces: Array<{ id: string; writable: boolean }>) => ({
-    data: { user_id, display_name: user_id, tenant_id: 'default', auth_mode: 'token', spaces, write_space: spaces[0], read_only: false },
+    data: envelope_json({ user_id, display_name: user_id, tenant_id: 'default', auth_mode: 'token', spaces, write_space: spaces[0], read_only: false }),
 });
 
 const with_home = () => {
@@ -63,7 +64,7 @@ test('auth:login verifies the token and writes a 0600 config without printing th
         assert.equal(await result.done, 0);
         const text = result.output.join('\n');
         assert.ok(!text.includes('lm_abcdefghijkl_supersecret'));
-        const parsed = JSON.parse(text);
+        const parsed = parse_enveloped_json<any>(text);
         assert.equal(parsed.command, 'auth:login');
         assert.equal(parsed.user_id, 'alice');
         assert.equal(parsed.space, 'team:core');
@@ -84,7 +85,7 @@ test('auth:login scopes with LONGMEMORY_SPACE but persists only an explicit --sp
         const env = { ...fixture.env, LONGMEMORY_SPACE: 'team:core' };
         const result = run(['auth', 'login', '--server', remote.url, '--token-file', token_file, '--json'], env);
         assert.equal(await result.done, 0);
-        const parsed = JSON.parse(result.output.join('\n'));
+        const parsed = parse_enveloped_json<any>(result.output.join('\n'));
         // The env space scopes verification; only --space is persisted.
         assert.equal(parsed.space, null);
         assert.equal(parsed.verified_space, 'team:core');
@@ -102,7 +103,7 @@ test('auth:login --dry-run does not contact the server or write a config', async
         writeFileSync(token_file, 'lm_abcdefghijkl_supersecret');
         const result = run(['auth', 'login', '--dry-run', '--json', '--server', 'http://127.0.0.1:9', '--token-file', token_file, '--space', 'team:core'], fixture.env);
         assert.equal(await result.done, 0);
-        const parsed = JSON.parse(result.output.join('\n'));
+        const parsed = parse_enveloped_json<any>(result.output.join('\n'));
         assert.equal(parsed.verified, false);
         assert.equal(parsed.space, 'team:core');
         assert.throws(() => readFileSync(client_config_path(fixture.env), 'utf8'), /ENOENT/);

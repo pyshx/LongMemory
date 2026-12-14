@@ -12,6 +12,7 @@
 *  usage : verifies a bearer token against a remote whoami endpoint
 */
 
+import { parse_enveloped_json } from '../../core/security/envelope.js';
 import { normalize_server_url } from './client_config.js';
 
 export type whoami_space = { id: string; label?: string; role?: string; writable?: boolean };
@@ -65,9 +66,15 @@ export async function fetch_whoami(input: whoami_request): Promise<whoami_view> 
     } catch {
         throw new client_request_error('server_error', 'LongMemory server returned invalid JSON');
     }
-    const data = payload && typeof payload === 'object' && !Array.isArray(payload)
+    const enveloped = payload && typeof payload === 'object' && !Array.isArray(payload)
         ? (payload as Record<string, unknown>).data
         : undefined;
+    let data: unknown;
+    try {
+        data = typeof enveloped === 'string' ? parse_enveloped_json(enveloped) : undefined;
+    } catch {
+        data = undefined;
+    }
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
         throw new client_request_error('server_error', 'LongMemory server returned a malformed whoami response');
     }

@@ -78,7 +78,7 @@ export type long_memory_app = {
 
 export const routes: readonly route[] = [
     { method: 'GET', path: '/health', handler: health_route, plain: true },
-    { method: 'GET', path: '/v1/whoami', handler: whoami_route, plain: true },
+    { method: 'GET', path: '/v1/whoami', handler: whoami_route },
     { method: 'POST', path: '/v1/ingest', handler: ingest_route },
     { method: 'POST', path: '/v1/recall', handler: recall_route },
     { method: 'POST', path: '/v1/project/context', handler: project_context_route },
@@ -89,7 +89,7 @@ export const routes: readonly route[] = [
     { method: 'GET', path: '/v1/entities/:id', handler: entities_route },
     { method: 'GET', path: '/v1/timeline', handler: timeline_route },
     { method: 'GET', path: '/v1/stats', handler: stats_route, plain: true },
-    { method: 'GET', path: '/v1/runtime', handler: runtime_route, plain: true },
+    { method: 'GET', path: '/v1/runtime', handler: runtime_route },
 ];
 
 const route_table = routes.map((route) => ({

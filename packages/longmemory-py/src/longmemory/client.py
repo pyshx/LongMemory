@@ -175,7 +175,7 @@ class LongMemory:
         return self.request("GET", "/v1/stats")
 
     def runtime(self) -> JsonObject:
-        return self.request("GET", "/v1/runtime")
+        return parse_enveloped_json(self.request("GET", "/v1/runtime"))
 
     def close(self) -> None:
         """Compatibility no-op; urllib opens one connection per request."""

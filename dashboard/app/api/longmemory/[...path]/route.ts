@@ -210,6 +210,7 @@ async function compatibility(req: NextRequest, path: string): Promise<Response |
     }
 
     if (req.method === 'GET' && path === 'health') return NextResponse.json(await call('/health'))
+    if (req.method === 'GET' && path === 'v1/runtime') return NextResponse.json({ data: await stored('/v1/runtime') })
     return null
 }
 

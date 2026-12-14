@@ -315,6 +315,16 @@ const read_installer_token = (path) => {
     return token;
 };
 
+const enveloped_json = (text) => {
+    const open_tag = '<longmemory-data>';
+    const close_tag = '</longmemory-data>';
+    if (typeof text !== 'string') return null;
+    const start = text.indexOf(open_tag);
+    const end = text.lastIndexOf(close_tag);
+    if (start < 0 || end < start || text.indexOf(open_tag, start + 1) >= 0 || text.indexOf(close_tag) !== end) return null;
+    try { return JSON.parse(text.slice(start + open_tag.length, end)); } catch { return null; }
+};
+
 const space_ids = (spaces) => spaces
     .map((space) => typeof space === 'string' ? space : is_plain_object(space) && typeof space.id === 'string' ? space.id : null)
     .filter(Boolean);
@@ -338,7 +348,8 @@ const verify_team_server = async ({ server_url, token, space, fetch_impl }) => {
     } catch {
         throw new Error('server_error: invalid whoami response');
     }
-    const data = is_plain_object(payload) && is_plain_object(payload.data) ? payload.data : null;
+    const parsed = is_plain_object(payload) ? enveloped_json(payload.data) : null;
+    const data = is_plain_object(parsed) ? parsed : null;
     if (!data || typeof data.user_id !== 'string' || !data.user_id.trim() || !Array.isArray(data.spaces)) {
         throw new Error('server_error: invalid whoami response');
     }

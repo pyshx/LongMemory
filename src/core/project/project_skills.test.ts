@@ -263,3 +263,38 @@ test('an approved skill edited in place in the database reads as proposed when a
         rmSync(directory, { recursive: true, force: true });
     }
 });
+
+test('an approval signed in one space or tenant reads as unapproved when its node is copied into another', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'lm-replay-'));
+    const db_path = join(directory, 'shared.db');
+    const operator = software_key();
+    const open = async (tenant_id: string, user_id: string) => {
+        const memory = createMemory({ store: 'sqlite', db_path, tenant_id, user_id });
+        const manager = new project_memory({ memory, ...config, tenant_id, verifier: operator.verifier });
+        await manager.createProject({ ...config, tenant_id });
+        return { manager, memory };
+    };
+    const wiki = { asset_id: 'asset:wiki', type: 'llm_wiki' as const, name: 'Wiki', description: 'Pages', owner_id: 'alice', source_type: 'docs', content_ref: 'longmemory://wiki', visibility: 'project' as const };
+    const source = await open('default', 'alice');
+    const proposed = await source.manager.createSkill('release', release_skill);
+    const skill = (await source.manager.approveChange('release', { kind: 'skill', op: 'approve', skill_id: proposed.skill_id }, operator.signer)).skill;
+    const asset = (await source.manager.approveChange('release', { kind: 'asset', op: 'register', input: wiki }, operator.signer)).asset;
+    const skill_metadata = (await source.memory.explain(skill.node_id)).node?.metadata ?? {};
+    const asset_metadata = (await source.memory.explain(asset.node_id)).node?.metadata ?? {};
+    try {
+        for (const [tenant_id, user_id] of [['default', 'team:core'], ['other-tenant', 'alice']]) {
+            const target = await open(tenant_id, user_id);
+            await target.manager.ingestProjectEvent('release', { kind: 'skill', topic: skill.skill_id, text: 'copied', subjective: true, replace_current: true, source_type: 'skill_library', metadata: { ...skill_metadata } });
+            await target.manager.ingestProjectEvent('release', { kind: 'asset', topic: asset.asset_id, text: 'copied', subjective: true, replace_current: true, source_type: 'asset_registry', metadata: { ...asset_metadata } });
+            const copied = await target.manager.getSkill('release', skill.skill_id);
+            assert.equal(copied?.status, 'proposed', `${tenant_id}/${user_id} skill`);
+            assert.deepEqual(await target.manager.matchSkills('release', 'release checklist'), [], `${tenant_id}/${user_id} match`);
+            assert.equal((await target.manager.listAssets('release', true)).find((item) => item.asset_id === asset.asset_id)?.status, 'candidate', `${tenant_id}/${user_id} asset`);
+            await target.memory.close();
+        }
+        assert.equal((await source.manager.getSkill('release', skill.skill_id))?.status, 'active');
+    } finally {
+        await source.memory.close();
+        rmSync(directory, { recursive: true, force: true });
+    }
+});

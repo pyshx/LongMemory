@@ -24,6 +24,7 @@ import type { HydroNode } from '../types/hydro_node.js';
 import type { memory_asset_binding } from './project_assets.js';
 import { skill_event_text } from './project_event_text.js';
 import type { project_memory } from './project_memory.js';
+import type { memory_partition } from '../create_memory.js';
 import { newer, plan_signed_change, type review_rows } from './signed_change.js';
 
 export type project_skill_visibility = 'private' | 'project' | 'team' | 'restricted';
@@ -136,8 +137,8 @@ export const skill_bindings = (agent_ids: readonly string[], created_by: string)
     target_type: 'agent', target_id: agent_id, injection_mode: 'direct', priority: 0.9, required: false, enabled: true, created_by,
 }));
 
-const skill_payload = (skill: project_skill_body): approval_payload => ({
-    v: 1, kind: 'skill', project: skill.project_id, id: skill.skill_id, version: skill.version,
+const skill_payload = (skill: project_skill_body, space: memory_partition): approval_payload => ({
+    v: 1, kind: 'skill', tenant: space.tenant_id, partition: space.user_id, project: skill.project_id, id: skill.skill_id, version: skill.version,
     content_sha256: content_sha256(skill_fields(skill)), injection_mode: 'direct', agents: binding_targets(skill_bindings(skill.agent_ids, '')),
 });
 
@@ -153,12 +154,12 @@ type read_skill = {
 // and approval payload; a node read back after any change is a new object and is parsed again.
 const read_nodes = new WeakMap<HydroNode, read_skill>();
 
-const read_skill_node = (node: HydroNode): read_skill => {
+const read_skill_node = (node: HydroNode, space: memory_partition): read_skill => {
     const cached = read_nodes.get(node);
-    if (cached) return cached;
+    if (cached && cached.payload.tenant === space.tenant_id && cached.payload.partition === space.user_id) return cached;
     const stored = deep_freeze(parse_skill(node.metadata, node.id, node.temporal.recorded_at));
     const { stored_status: _status, signature: _signature, ...body } = stored;
-    const read: read_skill = { stored, payload: deep_freeze(skill_payload(body)) };
+    const read: read_skill = { stored, payload: deep_freeze(skill_payload(body, space)) };
     if (Object.isFrozen(node) && Object.isFrozen(node.metadata)) read_nodes.set(node, read);
     return read;
 };
@@ -188,7 +189,7 @@ const skill_nodes = async (manager: project_memory, project_id: string): Promise
 };
 
 const stored_skills = async (manager: project_memory, project_id: string): Promise<read_skill[]> =>
-    (await skill_nodes(manager, project_id)).map(read_skill_node);
+    (await skill_nodes(manager, project_id)).map((node) => read_skill_node(node, manager.memory.partition));
 
 export const list_project_skills = async (
     manager: project_memory, project_id: string, statuses: ReadonlySet<project_skill_status>,
@@ -281,7 +282,7 @@ export const plan_skill_change = async (
     return plan_signed_change({
         label: `skill ${change.skill_id}`,
         title: `${change.op === 'bind' ? 'Bind' : 'Approve'} skill ${persisted.name} v${persisted.version} (${persisted.skill_id})`,
-        payload: skill_payload(persisted),
+        payload: skill_payload(persisted, manager.memory.partition),
         content: review_content(persisted),
         prior_node_id: prior.node_id,
         approved_prior: prior.status === 'active' ? prior : null,

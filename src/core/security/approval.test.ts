@@ -20,7 +20,7 @@ import { binding_targets, canonical_payload, changed_fields, key_fingerprint, ke
 import { software_key } from './software_key.test.js';
 
 const payload: approval_payload = {
-    v: 1, kind: 'skill', project: 'release', id: 'skill:release', version: 2,
+    v: 1, kind: 'skill', tenant: 'default', partition: 'default', project: 'release', id: 'skill:release', version: 2,
     content_sha256: 'a'.repeat(64), injection_mode: 'direct', agents: ['agent:builder:direct:true:false:0.9'],
 };
 
@@ -29,7 +29,7 @@ test('a signature verifies only for the exact payload it signed', () => {
     const signature = operator.sign_payload(payload);
     assert.ok(operator.verifier.verify(payload, signature));
     for (const tampered of [
-        { ...payload, version: 3 }, { ...payload, id: 'skill:other' }, { ...payload, project: 'other' },
+        { ...payload, version: 3 }, { ...payload, id: 'skill:other' }, { ...payload, project: 'other' }, { ...payload, tenant: 'other' }, { ...payload, partition: 'team:core' },
         { ...payload, content_sha256: 'b'.repeat(64) }, { ...payload, injection_mode: 'summary' as const }, { ...payload, agents: [] },
         { ...payload, kind: 'asset' as const },
     ]) assert.equal(operator.verifier.verify(tampered, signature), null, JSON.stringify(tampered));
@@ -65,7 +65,7 @@ test('a cached verdict is the same verdict', () => {
 });
 
 test('the canonical payload sorts keys, so field order cannot change what is signed', () => {
-    const reordered = { agents: payload.agents, version: 2, id: 'skill:release', v: 1, kind: 'skill', project: 'release', injection_mode: 'direct', content_sha256: 'a'.repeat(64) } as approval_payload;
+    const reordered = { agents: payload.agents, version: 2, id: 'skill:release', v: 1, kind: 'skill', partition: 'default', tenant: 'default', project: 'release', injection_mode: 'direct', content_sha256: 'a'.repeat(64) } as approval_payload;
     assert.equal(canonical_payload(reordered), canonical_payload(payload));
     assert.ok(same_approval(payload, { ...payload, version: 7 }));
     assert.ok(!same_approval(payload, { ...payload, agents: [] }));

@@ -22,6 +22,7 @@ import {
 import type { HydroNode } from '../types/hydro_node.js';
 import { asset_event_text } from './project_event_text.js';
 import type { project_memory } from './project_memory.js';
+import type { memory_partition } from '../create_memory.js';
 import { newer, plan_signed_change, type review_rows } from './signed_change.js';
 import { every_skill_status, get_project_skill, list_project_skills, skill_bindings, type project_skill } from './project_skills.js';
 
@@ -256,15 +257,15 @@ const asset_fields = (asset: memory_asset_body) => ({
     confidence: asset.confidence, expires_at: asset.expires_at, payload: asset.payload, metadata: asset.metadata,
 });
 
-const asset_payload = (asset: memory_asset_body): approval_payload => ({
-    v: 1, kind: 'asset', project: asset.project_id, id: asset.asset_id, version: asset.version,
+const asset_payload = (asset: memory_asset_body, space: memory_partition): approval_payload => ({
+    v: 1, kind: 'asset', tenant: space.tenant_id, partition: space.user_id, project: asset.project_id, id: asset.asset_id, version: asset.version,
     content_sha256: content_sha256(asset_fields(asset)), injection_mode: strongest_injection_mode(asset.bindings), agents: binding_targets(asset.bindings),
 });
 
-const trust_asset = (stored: stored_asset, verifier: approval_verifier): memory_asset => {
+const trust_asset = (stored: stored_asset, manager: project_memory): memory_asset => {
     const { stored_status, signature, ...body } = stored;
     if (stored_status !== 'approved') return { ...body, status: stored_status, approval: null };
-    const approval = verifier.verify(asset_payload(body), signature);
+    const approval = manager.approval_verifier.verify(asset_payload(body, manager.memory.partition), signature);
     return approval ? { ...body, status: 'approved', approval } : { ...body, status: 'candidate', approval: null };
 };
 
@@ -312,7 +313,7 @@ export async function list_memory_assets(
         const prior = latest.get(asset.asset_id);
         if (!prior || newer(asset, prior)) latest.set(asset.asset_id, asset);
     }
-    return [...[...latest.values()].map((asset) => trust_asset(asset, manager.approval_verifier)), ...derived]
+    return [...[...latest.values()].map((asset) => trust_asset(asset, manager)), ...derived]
         .filter((asset) => include_terminal || !['archived', 'failed'].includes(asset.status))
         .sort((left, right) => left.type.localeCompare(right.type) || left.name.localeCompare(right.name));
 }
@@ -324,7 +325,7 @@ const last_approved_asset = async (manager: project_memory, project_id: string, 
     let found: approved_memory_asset | null = null;
     for (const stored of await stored_assets(manager, project_id)) {
         if (stored.asset_id !== asset_id || stored.stored_status !== 'approved' || found && !newer(stored, found)) continue;
-        const asset = trust_asset(stored, manager.approval_verifier);
+        const asset = trust_asset(stored, manager);
         if (asset.status === 'approved') found = asset;
     }
     return found;
@@ -435,7 +436,7 @@ export const plan_asset_change = async (
     return plan_signed_change({
         label: `asset ${next.asset_id}`,
         title: `Approve ${body.type} asset ${body.name} v${body.version} (${body.asset_id})`,
-        payload: asset_payload(body),
+        payload: asset_payload(body, manager.memory.partition),
         content: review_content(body),
         prior_node_id: prior?.node_id ?? null,
         approved_prior: prior?.status === 'approved' ? prior : null,

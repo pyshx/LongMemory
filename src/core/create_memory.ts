@@ -162,7 +162,10 @@ export type memory_stats = {
     closed: boolean;
 };
 
+export type memory_partition = { readonly tenant_id: string; readonly user_id: string };
+
 export interface long_memory {
+    readonly partition: memory_partition;
     ingest(event: MemoryEvent): Promise<IngestResult>;
     recall(query: public_recall_query): Promise<StrictRecallResult | HistoricalRecallResult | AssociativeRecallResult | GroundedRecallResult>;
     explain(id: string): Promise<memory_explanation>;
@@ -386,6 +389,7 @@ export function create_memory(config: memory_config = {}): long_memory {
     };
 
     const api: long_memory = {
+        partition: Object.freeze({ tenant_id: cfg.tenant_id, user_id: cfg.user_id }),
         async ingest(event) {
             ensure_open();
             assert_memory_text_size(event.text);

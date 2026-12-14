@@ -22,6 +22,8 @@ export type approval_kind = 'skill' | 'asset';
 export type approval_payload = {
     readonly v: 1;
     readonly kind: approval_kind;
+    readonly tenant: string;
+    readonly partition: string;
     readonly project: string;
     readonly id: string;
     readonly version: number;

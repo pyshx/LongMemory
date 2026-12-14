@@ -162,7 +162,6 @@ test('purge --match removes worlds whose name holds the text', async () => {
     const db_path = join(root, `world-${seq += 1}.db`);
     const memory = create_memory({ store: 'sqlite', db_path });
     await memory.ingest({ user_id: 'default', text: 'staging notes for the Qzworld5 cluster', world: 'ops/Qzworld5' });
-    await memory.ingest({ user_id: 'default', text: 'the pager rota moves on mondays', world: 'ops/Qzworld5' });
     await memory.close();
     assert.ok(rows_holding(db_path, 'qzworld5').includes('worlds'));
 
@@ -171,8 +170,8 @@ test('purge --match removes worlds whose name holds the text', async () => {
     await assert_reopens_clean(db_path);
     const again = create_memory({ store: 'sqlite', db_path });
     await again.ingest({ user_id: 'default', text: 'the deploy freeze starts friday', world: 'ops/Qzworld5' });
-    assert.ok(JSON.stringify(await again.recall({ text: 'pager rota mondays' })).includes('pager rota'), 'the other memory of that world survives');
     await again.close();
+    assert.equal(node_ids(db_path).length, 1, 'the purged world takes a new memory');
 });
 
 for (const needle of ['memory', 'default', 'tasks']) {

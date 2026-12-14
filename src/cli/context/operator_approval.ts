@@ -17,7 +17,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
-import { canonical_payload, max_approval_days, type approval_request, type operator_signer } from '../../core/security/approval.js';
+import { canonical_payload, max_approval_days, type approval_payload, type approval_request, type operator_signer } from '../../core/security/approval.js';
 import { key_problem_text, read_installed_key } from '../../core/security/approval_key.js';
 import { inert_line } from '../../core/security/envelope.js';
 import { cli_error, exit_codes } from '../output/errors.js';
@@ -33,12 +33,15 @@ const helper_exit: Record<number, string> = {
     3: 'no approval key exists for this user; create one with: longmemory approval pubkey',
 };
 
-export const run_helper = (args: readonly string[]): Promise<string> => new Promise((resolve, reject) => {
+export const run_helper = (args: readonly string[], input = ''): Promise<string> => new Promise((resolve, reject) => {
     if (!existsSync(approval_helper_path)) {
         reject(new Error(`the approval helper is not built at ${approval_helper_path}; run pnpm build:approval`));
         return;
     }
-    const child = spawn(approval_helper_path, args, { stdio: ['ignore', 'pipe', 'inherit'] });
+    const child = spawn(approval_helper_path, args, { stdio: ['pipe', 'pipe', 'inherit'] });
+    // A helper that exits before reading its input closes the pipe; its exit code reports why.
+    child.stdin.on('error', () => undefined);
+    child.stdin.end(input, 'utf8');
     let output = '';
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk: string) => { output += chunk; });
@@ -66,6 +69,16 @@ export const days_flag = (context: cli_context): number | undefined => {
     return days;
 };
 
+const utc_day = (epoch: number): string => new Date(epoch).toISOString().slice(0, 10);
+
+export const touch_id_reason = (payload: approval_payload): string => {
+    const head = `${payload.op} ${payload.kind} ${inert_line(payload.id)} v${payload.version} in ${inert_line(payload.project)}`;
+    const content = `content ${payload.content_sha256.slice(0, 12)}`;
+    if (payload.op === 'revoke') return `${head}, ${content}`;
+    const agents = payload.agents.map((agent) => inert_line(agent.split(':').slice(1, -4).join(':'))).join(', ') || 'none';
+    return `${head}, mode ${payload.injection_mode ?? 'none'}, agents ${agents}, ${content}, until ${payload.not_after === null ? 'never' : utc_day(payload.not_after)}`;
+};
+
 export const review_text = ({ payload, review }: approval_request): string => [
     inert_line(review.title),
     review.previous_version === null
@@ -76,7 +89,7 @@ export const review_text = ({ payload, review }: approval_request): string => [
     '',
     'Signed payload:',
     `  ${inert_line(canonical_payload(payload))}`,
-    `Touch ID will name ${payload.kind} ${inert_line(payload.id)} v${payload.version} and content ${payload.content_sha256.slice(0, 12)}.`,
+    `Touch ID will name: ${touch_id_reason(payload)}`,
 ].join('\n');
 
 const ask = async (question: string): Promise<string> => {
@@ -95,7 +108,7 @@ export const open_operator = (action: string): operator_signer => {
         if (typeof key === 'string') throw new Error(`${key_problem_text(key)}; ${install_key_hint}`);
         const typed = await ask(`Type ${inert_line(request.payload.id)} to ${request.payload.op}: `);
         if (typed.trim() !== request.payload.id) throw new Error('approval cancelled: the typed id did not match');
-        const signature = (await run_helper(['sign', Buffer.from(canonical_payload(request.payload), 'utf8').toString('base64')])).trim();
+        const signature = (await run_helper(['sign'], canonical_payload(request.payload))).trim();
         return { key_id: key.key_id, der_base64: signature };
     };
 };

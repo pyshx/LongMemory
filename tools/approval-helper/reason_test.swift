@@ -23,31 +23,50 @@ struct ReasonTest {
     }
 
     static func payload(_ id: String, hash: String = String(repeating: "a", count: 64), extra: [String: Any] = [:]) -> Data {
-        var object: [String: Any] = ["v": 1, "kind": "skill", "project": "p", "id": id, "version": 3, "content_sha256": hash, "injection_mode": "direct", "agents": ["codex"]]
+        var object: [String: Any] = [
+            "v": 2, "op": "approve", "kind": "skill", "tenant": "t", "partition": "alice", "project": "release", "id": id, "version": 3,
+            "content_sha256": hash, "injection_mode": "direct", "agents": ["agent:codex:direct:true:false:0.9", "framework:team:pi:summary:true:false:0.5"],
+            "not_after": 1_800_000_000_000,
+        ]
         for (key, value) in extra { object[key] = value }
         return try! JSONSerialization.data(withJSONObject: object)
     }
 
     static func main() {
         let plain = approval_reason(payload("skill:cleanup"))
-        check(plain == "approve skill skill:cleanup v3, content aaaaaaaaaaaa", "a plain id reads back as is: \(plain ?? "nil")")
+        check(plain == "approve skill skill:cleanup v3 in release, mode direct, agents codex, team:pi, content aaaaaaaaaaaa, until 2027-01-15",
+              "an approval names op, kind, id, version, project, mode, every agent, content, and expiry: \(plain ?? "nil")")
+
+        let revoke = approval_reason(payload("skill:cleanup", extra: ["op": "revoke", "not_after": NSNull(), "injection_mode": NSNull(), "agents": [String]()]))
+        check(revoke == "revoke skill skill:cleanup v3 in release, content aaaaaaaaaaaa", "a revoke omits mode, agents, and expiry: \(revoke ?? "nil")")
+        check(approval_reason(payload("skill:a", extra: ["op": "revoke"])) == nil, "a revoke that carries an expiry is refused")
+        check(approval_reason(payload("skill:a", extra: ["not_after": NSNull()])) == nil, "an approval without an expiry is refused")
+        let unbound = approval_reason(payload("asset:wiki", extra: ["kind": "asset", "injection_mode": NSNull(), "agents": [String]()])) ?? ""
+        check(unbound.contains("mode none, agents none"), "no bindings read as none: \(unbound)")
 
         let hostile = "skill:x\u{1b}[2A\u{1b}]0;ok\u{07}\u{202e}exe.\u{200b}\u{9b}1J\n\t\u{e003c}\u{115f}"
-        let reason = approval_reason(payload(hostile)) ?? ""
-        let unsafe = reason.unicodeScalars.filter { scalar in
+        let unsafe_in = { (reason: String) in reason.unicodeScalars.filter { scalar in
             scalar.properties.isDefaultIgnorableCodePoint || [.control, .format, .lineSeparator, .paragraphSeparator, .unassigned, .privateUse, .surrogate].contains(scalar.properties.generalCategory)
-        }
-        check(!reason.isEmpty && unsafe.isEmpty, "controls, bidi, and format characters never reach the reason: \(reason.debugDescription)")
+        } }
+        let reason = approval_reason(payload(hostile)) ?? ""
+        check(!reason.isEmpty && unsafe_in(reason).isEmpty, "controls, bidi, and format characters never reach the reason: \(reason.debugDescription)")
         check(reason.hasPrefix("approve skill skill:x?[2A?]0;ok??exe.??1J????"), "each unsafe scalar shows as ?")
+
+        let fields = approval_reason(payload("skill:a", extra: [
+            "project": hostile, "injection_mode": "\u{1b}[2J", "agents": ["agent:\(hostile):direct:true:false:0.9"],
+        ])) ?? ""
+        check(!fields.isEmpty && unsafe_in(fields).isEmpty, "project, mode, and agent ids are sanitized too: \(fields.debugDescription)")
+        check(fields.contains("mode ?[2J"), "the mode goes through shown_id")
 
         let long = approval_reason(payload(String(repeating: "x", count: 500))) ?? ""
         check(long.contains(String(repeating: "x", count: 64) + "... v3"), "the id is capped at 64 scalars")
 
-        let mode = approval_reason(payload("skill:a", extra: ["injection_mode": "\u{1b}[2J", "agents": ["\u{202e}"]])) ?? ""
-        check(mode == "approve skill skill:a v3, content aaaaaaaaaaaa", "no other payload text reaches the reason")
-
         check(approval_reason(payload("skill:a", hash: "\u{1b}[2J" + String(repeating: "a", count: 60))) == nil, "a hash that is not 64 hex digits is refused")
         check(approval_reason(payload("skill:a", extra: ["kind": "other"])) == nil, "an unknown kind is refused")
+        check(approval_reason(payload("skill:a", extra: ["op": "grant"])) == nil, "an unknown op is refused")
+        check(approval_reason(payload("skill:a", extra: ["v": 1])) == nil, "a version 1 payload is refused")
+        check(approval_reason(payload("skill:a", extra: ["version": 0])) == nil, "a version below 1 is refused")
+        check(approval_reason(Data(repeating: 0x20, count: payload_limit + 1)) == nil, "a payload over 1 MiB is refused")
         check(approval_reason(Data("not json".utf8)) == nil, "a payload that is not JSON is refused")
 
         exit(failures == 0 ? 0 : 1)

@@ -33,16 +33,42 @@ func shown_id(_ id: String, limit: Int = 64) -> String {
     return scalars.joined()
 }
 
+let payload_limit = 1 << 20
+
+func utc_day(_ epoch_ms: Int) -> String {
+    let formatter = DateFormatter()
+    formatter.calendar = Calendar(identifier: .iso8601)
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = TimeZone(identifier: "UTC")
+    formatter.dateFormat = "yyyy-MM-dd"
+    return formatter.string(from: Date(timeIntervalSince1970: Double(epoch_ms) / 1000))
+}
+
+// An agent tuple is target_type:target_id:mode:enabled:required:priority; the target id may itself hold colons.
+func agent_target(_ tuple: String) -> String {
+    let parts = tuple.split(separator: ":", omittingEmptySubsequences: false)
+    return parts.count >= 6 ? parts[1..<(parts.count - 4)].joined(separator: ":") : tuple
+}
+
 func approval_reason(_ payload: Data) -> String? {
-    guard payload.count <= 1 << 20,
+    guard payload.count <= payload_limit,
           let object = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],
-          object["v"] as? Int == 1,
+          object["v"] as? Int == 2,
+          let op = object["op"] as? String, op == "approve" || op == "revoke",
           let kind = object["kind"] as? String, kind == "skill" || kind == "asset",
           let id = object["id"] as? String,
-          let version = object["version"] as? Int,
+          let project = object["project"] as? String,
+          let version = object["version"] as? Int, version >= 1,
           let hash = object["content_sha256"] as? String,
-          hash.count == 64, hash.unicodeScalars.allSatisfy({ ("0"..."9").contains($0) || ("a"..."f").contains($0) }) else {
+          hash.count == 64, hash.unicodeScalars.allSatisfy({ ("0"..."9").contains($0) || ("a"..."f").contains($0) }),
+          let agents = object["agents"] as? [String] else {
         return nil
     }
-    return "approve \(kind) \(shown_id(id)) v\(version), content \(hash.prefix(12))"
+    let head = "\(op) \(kind) \(shown_id(id)) v\(version) in \(shown_id(project))"
+    let content = "content \(hash.prefix(12))"
+    if op == "revoke" { return object["not_after"] is NSNull ? "\(head), \(content)" : nil }
+    guard let not_after = object["not_after"] as? Int, not_after > 0 else { return nil }
+    let mode = (object["injection_mode"] as? String).map { shown_id($0) } ?? "none"
+    let targets = agents.isEmpty ? "none" : agents.map { shown_id(agent_target($0)) }.joined(separator: ", ")
+    return "\(head), mode \(mode), agents \(targets), \(content), until \(utc_day(not_after))"
 }

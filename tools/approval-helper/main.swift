@@ -24,7 +24,7 @@ func stop(_ outcome: Outcome, _ message: String) -> Never {
     exit(outcome.rawValue)
 }
 
-let usage = "usage: longmemory-approval pubkey | longmemory-approval sign <base64 approval payload>"
+let usage = "usage: longmemory-approval pubkey | longmemory-approval sign < approval-payload.json"
 
 // The key blob lives in the home of the user running the helper, found from the user database
 // rather than $HOME, so a caller cannot point the helper at another blob.
@@ -74,8 +74,12 @@ case "pubkey" where arguments.count == 1:
     let path = key_file()
     let key = load_key(path, nil) ?? create_key(path)
     print(key.publicKey.pemRepresentation)
-case "sign" where arguments.count == 2:
-    guard let payload = Data(base64Encoded: arguments[1]) else { stop(.failed, "the payload is not base64") }
+case "sign" where arguments.count == 1:
+    var payload = Data()
+    do {
+        while payload.count <= payload_limit, let chunk = try FileHandle.standardInput.read(upToCount: 65_536), !chunk.isEmpty { payload.append(chunk) }
+    } catch { stop(.failed, "cannot read the payload from standard input") }
+    guard payload.count <= payload_limit else { stop(.failed, "the payload is over 1 MiB") }
     let context = LAContext()
     guard let reason = approval_reason(payload) else { stop(.failed, "the payload is not a LongMemory approval payload") }
     context.localizedReason = reason

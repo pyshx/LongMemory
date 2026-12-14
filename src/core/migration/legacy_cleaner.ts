@@ -15,6 +15,7 @@
 
 import type { GroundingSource, GroundingSourceKind } from '../grounding/exocortex.js';
 import type { FacetName } from '../types/facets.js';
+import { max_memory_text_chars } from '../security/limits.js';
 import type { legacy_read_issue, legacy_read_result } from './legacy_reader.js';
 
 export type clean_legacy_record = {
@@ -114,7 +115,10 @@ function clean_one(value: unknown, index: number): clean_legacy_record | legacy_
     const nested_content = record(row.content);
     const content = text(row.text) || text(row.segment) || text(nested_content?.raw) || text(nested_content?.text) || text(row.content);
     if (!content) return { record_id: source_id, reason: 'missing_content' };
-    if (content.length > 1_048_576) return { record_id: source_id, reason: 'content_too_large' };
+    const normalized = content.replace(/\s+/g, ' ').trim();
+    if (normalized.length > max_memory_text_chars) {
+        return { record_id: source_id, reason: 'content_too_large', detail: `${normalized.length} characters; the limit is ${max_memory_text_chars}` };
+    }
     if (!/[\p{L}\p{N}]/u.test(content)) return { record_id: source_id, reason: 'unknown_garbage' };
     const user_id = text(row.user_id) || text(row.user) || text(meta.user_id) || 'legacy';
     const sector = (text(row.primary_sector) || text(row.sector) || text(meta.sector) || 'episodic').toLowerCase();
@@ -134,7 +138,7 @@ function clean_one(value: unknown, index: number): clean_legacy_record | legacy_
     return {
         source_id,
         user_id,
-        text: content.replace(/\s+/g, ' ').trim(),
+        text: normalized,
         facet: facet_for(sector, content),
         world: text(row.world) || text(row.project_id) || `legacy:${external ? 'external' : sector}`,
         tags: [...new Set([...strings(row.tags), ...strings(meta.tags), `legacy-sector:${sector}`])],

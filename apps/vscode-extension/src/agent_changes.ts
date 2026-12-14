@@ -173,7 +173,11 @@ const truncate_utf8 = (value: string, max_bytes: number): string => {
     return '';
 };
 
-export const render_agent_change = (change: pending_agent_change, max_bytes: number): rendered_agent_change | null => {
+// The CLI refuses memory text longer than max_memory_text_chars in src/core/security/limits.ts.
+export const max_memory_text_chars = 65_536;
+
+export const render_agent_change = (change: pending_agent_change, requested_max_bytes: number): rendered_agent_change | null => {
+    const max_bytes = Math.min(requested_max_bytes, max_memory_text_chars);
     const rendered_files = change.files.flatMap((file) => {
         const patch = render_file_patch(file);
         return patch ? [{ path: file.path, patch }] : [];

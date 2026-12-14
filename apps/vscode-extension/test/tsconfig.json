@@ -20,5 +20,5 @@
     "types": ["node"],
     "paths": { "vscode": ["./vscode_stub.ts"] }
   },
-  "include": ["../src/cli.ts", "./*.ts"]
+  "include": ["../src/cli.ts", "../src/agent_changes.ts", "./*.ts"]
 }

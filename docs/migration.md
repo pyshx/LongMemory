@@ -49,7 +49,7 @@ Each record is evaluated independently before ingest:
 
 1. Non-object records are skipped.
 2. Records without usable text are skipped.
-3. Symbol-only garbage and payloads above 1 MiB are skipped.
+3. Symbol-only garbage and records longer than 65536 characters are skipped and listed in the report as `content_too_large`.
 4. Timestamps accept epoch seconds, epoch milliseconds, and ISO dates.
 5. Exact normalized duplicates are collapsed to one canonical record.
 6. Current duplicate versions take precedence over stale versions.

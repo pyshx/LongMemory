@@ -296,7 +296,7 @@
                     "type": "number",
                     "default": 65536,
                     "minimum": 4096,
-                    "maximum": 524288,
+                    "maximum": 65536,
                     "scope": "resource",
                     "description": "Maximum redacted patch bytes stored for one AI change set."
                 },

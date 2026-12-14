@@ -14,7 +14,7 @@
 
 
 
-export const max_memory_text_chars = 16_384;
+export const max_memory_text_chars = 65_536;
 
 export const assert_memory_text_size = (text: string): void => {
     if (text.length > max_memory_text_chars) throw new Error(`memory text is ${text.length} characters; the limit is ${max_memory_text_chars}`);

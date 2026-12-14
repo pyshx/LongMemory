@@ -21,11 +21,12 @@ import type { harness_id, portable_session, session_ref } from './types.js';
 export type porter_event = {
     type: 'discover:start' | 'discover:done' | 'import:start' | 'import:progress' | 'import:done' | 'error';
     harness: harness_id;
-    source_session_id?: string;
     current?: number;
     total?: number;
-    message?: string;
+    selected?: number;
 };
+
+export type parse_failure = { source_session_id: string; error: string };
 
 export type port_outcome = {
     source_harness: harness_id;
@@ -80,7 +81,10 @@ export async function discover_sessions(harness: harness_id, env: NodeJS.Process
     return adapter.discover(env);
 }
 
-export async function parse_sessions(harness: harness_id, refs: session_ref[], env: NodeJS.ProcessEnv = process.env, on_event?: port_options['on_event']): Promise<portable_session[]> {
+export async function parse_sessions(
+    harness: harness_id, refs: session_ref[], env: NodeJS.ProcessEnv = process.env,
+    { on_event, on_failure }: { on_event?: port_options['on_event']; on_failure?: (failure: parse_failure) => void } = {},
+): Promise<portable_session[]> {
     const adapter = get_import_adapter(harness);
     const results: portable_session[] = [];
     for (let index = 0; index < refs.length; index++) {
@@ -90,9 +94,10 @@ export async function parse_sessions(harness: harness_id, refs: session_ref[], e
             if (!session.turns.length) throw new Error('session has no portable text turns');
             results.push(session);
         } catch (error) {
-            on_event?.({ type: 'error', harness, source_session_id: ref.source_session_id, current: index + 1, total: refs.length, message: error instanceof Error ? error.message : String(error) });
+            on_failure?.({ source_session_id: ref.source_session_id, error: error instanceof Error ? error.message : String(error) });
+            on_event?.({ type: 'error', harness, current: index + 1, total: refs.length });
         }
-        on_event?.({ type: 'import:progress', harness, source_session_id: ref.source_session_id, current: index + 1, total: refs.length });
+        on_event?.({ type: 'import:progress', harness, current: index + 1, total: refs.length });
         await new Promise<void>((resolve) => setImmediate(resolve));
     }
     return results;
@@ -109,12 +114,12 @@ export async function port_sessions(project: project_memory, project_id: string,
         const missing = [...selected_ids].filter((id) => !found.has(id));
         if (missing.length) throw new Error(`session ids were not found in ${harness}: ${missing.join(', ')}`);
     }
-    options.on_event?.({ type: 'discover:done', harness, total: discovered.length, message: `${selected.length} selected` });
+    options.on_event?.({ type: 'discover:done', harness, total: discovered.length, selected: selected.length });
     options.on_event?.({ type: 'import:start', harness, total: selected.length });
     const parse_failures: port_outcome[] = [];
-    const sessions = await parse_sessions(harness, selected, env, (event) => {
-        options.on_event?.(event);
-        if (event.type === 'error' && event.source_session_id) parse_failures.push(parse_failure_outcome(harness, event.source_session_id, event.message ?? 'session parse failed'));
+    const sessions = await parse_sessions(harness, selected, env, {
+        on_event: options.on_event,
+        on_failure: ({ source_session_id, error }) => parse_failures.push(parse_failure_outcome(harness, source_session_id, error)),
     });
     const outcomes: port_outcome[] = [...parse_failures];
     for (const session of sessions) {
@@ -155,7 +160,7 @@ export async function port_sessions(project: project_memory, project_id: string,
             outcomes.push({ source_harness: harness, source_session_id: session.source_session_id, asset_id, imported_session_id, status: prior ? 'updated' : 'created' });
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
-            options.on_event?.({ type: 'error', harness, source_session_id: session.source_session_id, message });
+            options.on_event?.({ type: 'error', harness, current: outcomes.length + 1, total: selected.length });
             outcomes.push({ source_harness: harness, source_session_id: session.source_session_id, asset_id, status: 'error', error: message });
         }
     }
@@ -166,9 +171,7 @@ export async function port_sessions(project: project_memory, project_id: string,
 export async function verify_sessions(harness: harness_id, sample = 10, env: NodeJS.ProcessEnv = process.env): Promise<{ harness: harness_id; discovered: number; verified: number; failures: Array<{ source_session_id: string; error: string }> }> {
     const refs = await discover_sessions(harness, env);
     const selected = refs.slice(0, Math.max(1, sample));
-    const failures: Array<{ source_session_id: string; error: string }> = [];
-    const sessions = await parse_sessions(harness, selected, env, (event) => {
-        if (event.type === 'error' && event.source_session_id) failures.push({ source_session_id: event.source_session_id, error: event.message ?? 'parse failed' });
-    });
+    const failures: parse_failure[] = [];
+    const sessions = await parse_sessions(harness, selected, env, { on_failure: (failure) => failures.push(failure) });
     return { harness, discovered: refs.length, verified: sessions.length, failures };
 }

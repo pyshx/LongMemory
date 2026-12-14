@@ -23,7 +23,7 @@ export const parse_harness = (value: string | undefined): harness_id => {
     return value as harness_id;
 };
 
-export const format_event = (event: porter_event): string => [event.type, event.harness, event.source_session_id, event.current !== undefined && event.total !== undefined ? `${event.current}/${event.total}` : null, event.message]
+export const format_event = (event: porter_event): string => [event.type, event.harness, event.current !== undefined && event.total !== undefined ? `${event.current}/${event.total}` : event.total, event.selected !== undefined ? `${event.selected} selected` : null]
     .filter((value) => value !== undefined && value !== null && value !== '').join(' ');
 
 export const outcome_counts = (outcomes: port_outcome[]) => ({

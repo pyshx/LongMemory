@@ -24,8 +24,10 @@ export type local_cli_config = {
     connectors?: Record<string, Record<string, unknown>>;
 };
 
-const bool_flags = new Set(['json', 'jsonl', 'pretty', 'compact', 'no-color', 'silent', 'interactive', 'dry-run', 'help', 'version', 'debug', 'mcp-http', 'read-only', 'all', 'proposed', 'stdin', 'force', 'adopt-default']);
-const global_flags = new Set(['db', 'project', 'user', 'control-db', 'json', 'jsonl', 'pretty', 'compact', 'no-color', 'silent', 'interactive', 'dry-run', 'token-budget', 'cwd', 'help', 'version', 'debug']);
+export const output_flags = ['json', 'jsonl', 'pretty', 'compact', 'no-color', 'silent'] as const;
+
+const bool_flags = new Set([...output_flags, 'interactive', 'dry-run', 'help', 'version', 'debug', 'mcp-http', 'read-only', 'all', 'proposed', 'stdin', 'force', 'adopt-default']);
+const global_flags = new Set(['db', 'project', 'user', 'control-db', ...output_flags, 'interactive', 'dry-run', 'token-budget', 'cwd', 'help', 'version', 'debug']);
 
 export function parse_argv(argv: string[]): parsed_cli {
     const flags = new Map<string, cli_value>();

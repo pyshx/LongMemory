@@ -14,13 +14,14 @@
 
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { registered_commands, run_cli_app } from './cli_app.js';
+import { output_flags } from './context/config_loader.js';
 import { parse_enveloped_json } from '../core/security/envelope.js';
 import { create_long_memory_app } from '../server/app.js';
 
@@ -29,10 +30,10 @@ const marker = 'Qzmarker7f3a';
 // Removes the body of the one envelope a line holds, so a marker left in it sits outside it. A
 // --json line must be exactly one envelope around JSON.
 const outside_envelope = (line: string, json: boolean): string => {
-    if (json) parse_enveloped_json(line);
     const start = line.indexOf('<longmemory-data>');
     const end = line.indexOf('</longmemory-data>');
     if (start < 0 || end < start) return line;
+    if (json) parse_enveloped_json(line);
     assert.equal(line.indexOf('<longmemory-data>', start + 1), -1, 'one envelope per line');
     return line.slice(0, start) + line.slice(end);
 };
@@ -123,11 +124,11 @@ test('every CLI command prints stored text only inside one envelope, and only pl
     const db = join(home, 'project.db');
     const control_db = join(home, 'control.db');
     const remote: Record<string, string> = {};
-    const cli = async (args: string[], json: boolean) => {
+    const cli = async (args: string[], json: boolean, mode: readonly string[] = json ? ['--json'] : []) => {
         const stdout: string[] = [];
         const stderr: string[] = [];
         const control = /^(auth|users|teams|tokens|spaces)$/.test(args[0]) ? ['--control-db', control_db] : [];
-        await run_cli_app([...args, '--db', db, ...control, '--project', 'walk', ...(json ? ['--json'] : [])], args[0] === 'auth' ? { ...env, ...remote } : env, {
+        await run_cli_app([...args, '--db', db, ...control, '--project', 'walk', ...mode], args[0] === 'auth' ? { ...env, ...remote } : env, {
             stdout: (value) => stdout.push(value), stderr: (value) => stderr.push(value), terminal: !json,
         });
         return { stdout, stderr };
@@ -155,6 +156,17 @@ test('every CLI command prints stored text only inside one envelope, and only pl
     await seed('asset', 'register', '--type', 'llm_wiki', '--name', `${marker} asset`, '--description', marker, '--source-type', 'docs', '--content-ref', `longmemory://${marker}`, '--id', 'asset:marker', '--status', 'candidate');
     await seed('agent', 'after-run', '--summary', `${marker} shipped`, '--decisions', `Use ${marker}.`, '--next-steps', `${marker} rollout`);
 
+    const sessions = join(home, '.codex', 'sessions', '2026', '12', '01');
+    mkdirSync(sessions, { recursive: true });
+    writeFileSync(join(sessions, 'rollout-walk.jsonl'), [
+        { type: 'session_meta', payload: { session_id: `${marker}-session`, cwd: `/tmp/${marker}` } },
+        { type: 'response_item', timestamp: '2026-12-01T00:00:00Z', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: `${marker} asks for a release` }] } },
+        { type: 'response_item', timestamp: '2026-12-01T00:00:05Z', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'ok' }] } },
+    ].map((line) => JSON.stringify(line)).join('\n'));
+    const modes = [
+        { label: 'human', json: false, flags: [] as string[] },
+        ...output_flags.map((name) => ({ label: `--${name}`, json: name === 'json' || name === 'jsonl', flags: [`--${name}`] })),
+    ];
     const memory_id = String(ingested.memory_id);
     const args = command_arguments(memory_id);
     const commands = registered_commands();
@@ -162,9 +174,8 @@ test('every CLI command prints stored text only inside one envelope, and only pl
     for (const { name, plain } of commands) {
         if (name in not_run) continue;
         assert.ok(name in args, `${name}: the walk has no arguments for this command`);
-        for (const json of [true, false]) {
-            const { stdout, stderr } = await cli([...name.split(':'), ...args[name]], json);
-            const mode = json ? '--json' : 'human';
+        for (const { label: mode, json, flags } of modes) {
+            const { stdout, stderr } = await cli([...name.split(':'), ...args[name]], json, flags);
             assert.ok(!stderr.join('\n').includes(marker), `${name} (${mode}) printed stored text to stderr: ${stderr.join('\n')}`);
             for (const line of stdout) {
                 if (plain) assert.ok(!line.includes(marker), `${name} is plain but printed stored text (${mode}): ${line}`);

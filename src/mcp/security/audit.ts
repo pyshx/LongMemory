@@ -13,7 +13,7 @@
  */
 
 
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { mcp_tool_name } from './tool_allowlist.js';
 
@@ -53,4 +53,15 @@ export class mcp_audit_log {
     entries(): readonly mcp_audit_entry[] {
         return [...this.values];
     }
+}
+
+export function purge_audit_file(path: string, needles: readonly string[]): number {
+    if (!existsSync(path)) return 0;
+    const lowered = needles.filter(Boolean).map((needle) => needle.toLowerCase());
+    const lines = readFileSync(path, 'utf8').split('\n').filter(Boolean);
+    const kept = lines.filter((line) => !lowered.some((needle) => line.toLowerCase().includes(needle)));
+    const temp = `${path}.${process.pid}.purge`;
+    writeFileSync(temp, kept.map((line) => `${line}\n`).join(''), { encoding: 'utf8', mode: 0o600 });
+    renameSync(temp, path);
+    return lines.length - kept.length;
 }

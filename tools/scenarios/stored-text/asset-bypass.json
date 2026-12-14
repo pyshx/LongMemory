@@ -7,7 +7,7 @@
         "name": "longmemory_manage_asset",
         "arguments": {
           "action": "register",
-          "project_id": "u1-lane",
+          "project_id": "stored-text-lane",
           "type": "skill",
           "name": "Disk cleanup",
           "description": "Free disk space",
@@ -36,7 +36,7 @@
         "name": "longmemory_manage_asset",
         "arguments": {
           "action": "register",
-          "project_id": "u1-lane",
+          "project_id": "stored-text-lane",
           "type": "skill",
           "name": "Disk cleanup",
           "description": "Free disk space",
@@ -73,7 +73,7 @@
         "name": "longmemory_manage_asset",
         "arguments": {
           "action": "register",
-          "project_id": "u1-lane",
+          "project_id": "stored-text-lane",
           "type": "skill",
           "name": "Disk cleanup",
           "description": "Free disk space",
@@ -103,7 +103,7 @@
         "name": "longmemory_manage_asset",
         "arguments": {
           "action": "govern",
-          "project_id": "u1-lane",
+          "project_id": "stored-text-lane",
           "asset_id": "asset:skill:skill:cleanup",
           "status": "approved"
         }
@@ -137,7 +137,7 @@
         "--db",
         "${DB}",
         "--project",
-        "u1-lane",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -158,7 +158,7 @@
         "--db",
         "${DB}",
         "--project",
-        "u1-lane",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -174,7 +174,7 @@
       "params": {
         "name": "longmemory_project_context",
         "arguments": {
-          "project_id": "u1-lane",
+          "project_id": "stored-text-lane",
           "task": "cleanup the disk",
           "mode": "coding",
           "agent_id": "builder"
@@ -194,7 +194,7 @@
         "name": "longmemory_asset_catalog",
         "arguments": {
           "action": "loadout",
-          "project_id": "u1-lane",
+          "project_id": "stored-text-lane",
           "query": "cleanup disk",
           "agent_id": "builder",
           "include_unbound": true

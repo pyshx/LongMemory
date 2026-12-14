@@ -18,7 +18,7 @@
         "--db",
         "${DB}",
         "--project",
-        "u1-lane",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -33,7 +33,7 @@
       "exec": [
         "sh",
         "-c",
-        "(sleep 2; printf 'skill:other\\n') | script -q /dev/null node \"$0\" skill approve skill:cleanup --db \"$1\" --project u1-lane",
+        "(sleep 2; printf 'skill:other\\n') | script -q /dev/null node \"$0\" skill approve skill:cleanup --db \"$1\" --project stored-text-lane",
         "${CLI}",
         "${DB}"
       ],
@@ -49,7 +49,7 @@
       "exec": [
         "sh",
         "-c",
-        "(sleep 2; printf 'skill:cleanup\\n') | script -q /dev/null node \"$0\" skill approve skill:cleanup --db \"$1\" --project u1-lane",
+        "(sleep 2; printf 'skill:cleanup\\n') | script -q /dev/null node \"$0\" skill approve skill:cleanup --db \"$1\" --project stored-text-lane",
         "${CLI}",
         "${DB}"
       ],
@@ -66,7 +66,7 @@
       "params": {
         "name": "longmemory_match_skills",
         "arguments": {
-          "project_id": "u1-lane",
+          "project_id": "stored-text-lane",
           "query": "cleanup the disk"
         }
       },

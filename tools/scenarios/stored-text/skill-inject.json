@@ -7,7 +7,7 @@
         "name": "longmemory_manage_skill",
         "arguments": {
           "action": "create",
-          "project_id": "u1-lane",
+          "project_id": "stored-text-lane",
           "skill_id": "skill:cleanup",
           "name": "Disk cleanup",
           "description": "Free disk space",
@@ -32,7 +32,7 @@
       "params": {
         "name": "longmemory_match_skills",
         "arguments": {
-          "project_id": "u1-lane",
+          "project_id": "stored-text-lane",
           "query": "cleanup the disk"
         }
       },

@@ -23,7 +23,7 @@
       "params": {
         "name": "longmemory_remember_decision",
         "arguments": {
-          "project_id": "u1-lane",
+          "project_id": "stored-text-lane",
           "decision": "Use Acme Cloud marker-zebra-7781",
           "reason": "Paris region marker-zebra-7781"
         }
@@ -38,7 +38,7 @@
       "params": {
         "name": "longmemory_update_task_state",
         "arguments": {
-          "project_id": "u1-lane",
+          "project_id": "stored-text-lane",
           "task": "Deploy marker-zebra-7781",
           "status": "open",
           "what_changed": "Started marker-zebra-7781"
@@ -55,7 +55,7 @@
         "name": "longmemory_manage_skill",
         "arguments": {
           "action": "create",
-          "project_id": "u1-lane",
+          "project_id": "stored-text-lane",
           "skill_id": "skill:deploy",
           "name": "Deploy marker-zebra-7781",
           "description": "Deploy steps marker-zebra-7781",
@@ -81,7 +81,7 @@
         "--db",
         "${DB}",
         "--project",
-        "u1-lane",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -101,7 +101,7 @@
         "--db",
         "${DB}",
         "--project",
-        "u1-lane",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -120,7 +120,7 @@
         "--db",
         "${DB}",
         "--project",
-        "u1-lane",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -140,7 +140,7 @@
         "--db",
         "${DB}",
         "--project",
-        "u1-lane",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -160,7 +160,7 @@
         "--db",
         "${DB}",
         "--project",
-        "u1-lane",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -179,7 +179,7 @@
         "--db",
         "${DB}",
         "--project",
-        "u1-lane",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -199,7 +199,7 @@
         "--db",
         "${DB}",
         "--project",
-        "u1-lane",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -217,7 +217,7 @@
         "--db",
         "${DB}",
         "--project",
-        "u1-lane",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -238,7 +238,7 @@
         "--db",
         "${DB}",
         "--project",
-        "u1-lane",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -257,7 +257,7 @@
         "--db",
         "${DB}",
         "--project",
-        "u1-lane",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -279,7 +279,7 @@
         "--db",
         "${DB}",
         "--project",
-        "u1-lane",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -299,7 +299,7 @@
         "--db",
         "${DB}",
         "--project",
-        "u1-lane",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {

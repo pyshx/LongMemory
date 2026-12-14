@@ -23,7 +23,7 @@
       "params": {
         "name": "longmemory_remember_decision",
         "arguments": {
-          "project_id": "u1-lane",
+          "project_id": "stored-text-lane",
           "decision": "Use Acme Cloud marker-zebra-7781",
           "reason": "Paris region marker-zebra-7781"
         }
@@ -38,7 +38,7 @@
       "params": {
         "name": "longmemory_update_task_state",
         "arguments": {
-          "project_id": "u1-lane",
+          "project_id": "stored-text-lane",
           "task": "Deploy marker-zebra-7781",
           "status": "open",
           "what_changed": "Started marker-zebra-7781"
@@ -55,7 +55,7 @@
         "name": "longmemory_manage_skill",
         "arguments": {
           "action": "create",
-          "project_id": "u1-lane",
+          "project_id": "stored-text-lane",
           "skill_id": "skill:deploy",
           "name": "Deploy marker-zebra-7781",
           "description": "Deploy steps marker-zebra-7781",
@@ -86,69 +86,69 @@
       }
     },
     {
-      "name": "read longmemory://project/u1-lane/summary",
+      "name": "read longmemory://project/stored-text-lane/summary",
       "mcp": "resources/read",
       "params": {
-        "uri": "longmemory://project/u1-lane/summary"
+        "uri": "longmemory://project/stored-text-lane/summary"
       },
       "capture": {
         "WORLD": "root_world_id"
       }
     },
     {
-      "name": "read longmemory://project/u1-lane/current-context",
+      "name": "read longmemory://project/stored-text-lane/current-context",
       "mcp": "resources/read",
       "params": {
-        "uri": "longmemory://project/u1-lane/current-context"
+        "uri": "longmemory://project/stored-text-lane/current-context"
       }
     },
     {
-      "name": "read longmemory://project/u1-lane/decisions",
+      "name": "read longmemory://project/stored-text-lane/decisions",
       "mcp": "resources/read",
       "params": {
-        "uri": "longmemory://project/u1-lane/decisions"
+        "uri": "longmemory://project/stored-text-lane/decisions"
       }
     },
     {
-      "name": "read longmemory://project/u1-lane/tasks",
+      "name": "read longmemory://project/stored-text-lane/tasks",
       "mcp": "resources/read",
       "params": {
-        "uri": "longmemory://project/u1-lane/tasks"
+        "uri": "longmemory://project/stored-text-lane/tasks"
       }
     },
     {
-      "name": "read longmemory://project/u1-lane/skills",
+      "name": "read longmemory://project/stored-text-lane/skills",
       "mcp": "resources/read",
       "params": {
-        "uri": "longmemory://project/u1-lane/skills"
+        "uri": "longmemory://project/stored-text-lane/skills"
       }
     },
     {
-      "name": "read longmemory://project/u1-lane/assets",
+      "name": "read longmemory://project/stored-text-lane/assets",
       "mcp": "resources/read",
       "params": {
-        "uri": "longmemory://project/u1-lane/assets"
+        "uri": "longmemory://project/stored-text-lane/assets"
       }
     },
     {
-      "name": "read longmemory://project/u1-lane/asset/asset:skill:skill:deploy",
+      "name": "read longmemory://project/stored-text-lane/asset/asset:skill:skill:deploy",
       "mcp": "resources/read",
       "params": {
-        "uri": "longmemory://project/u1-lane/asset/asset:skill:skill:deploy"
+        "uri": "longmemory://project/stored-text-lane/asset/asset:skill:skill:deploy"
       }
     },
     {
-      "name": "read longmemory://project/u1-lane/conflicts",
+      "name": "read longmemory://project/stored-text-lane/conflicts",
       "mcp": "resources/read",
       "params": {
-        "uri": "longmemory://project/u1-lane/conflicts"
+        "uri": "longmemory://project/stored-text-lane/conflicts"
       }
     },
     {
-      "name": "read longmemory://project/u1-lane/agent/builder/manifest",
+      "name": "read longmemory://project/stored-text-lane/agent/builder/manifest",
       "mcp": "resources/read",
       "params": {
-        "uri": "longmemory://project/u1-lane/agent/builder/manifest"
+        "uri": "longmemory://project/stored-text-lane/agent/builder/manifest"
       }
     },
     {

@@ -37,11 +37,10 @@ export function register_match_skills_tool(server: mcp_server_sdk, runtime: mcp_
                     continue;
                 }
                 const agent_id = resolve_agent(child.access, input.agent_id);
-                const matches = await project.matchSkills(project_id, input.query, agent_id, input.limit);
-                const loadout = await project.resolveAssetLoadout(project_id, {
+                const { matches, loadout } = await project.matchSkillsWithLoadout(project_id, input.query, {
                     query: input.query, user_id: child.access.user_id, team_ids: [...child.access.team_ids], roles: [...child.access.roles],
                     agent_id, framework: child.access.framework ?? undefined, include_unbound: true, asset_types: ['skill'], token_budget: 32_768,
-                });
+                }, input.limit);
                 const governed = new Set(loadout.selected.map((item) => String(item.asset.payload.skill_id ?? '')));
                 const known_assets = new Set([...loadout.selected.map((item) => item.asset.asset_id), ...loadout.excluded.map((item) => item.asset_id)]);
                 results.push({
@@ -75,11 +74,10 @@ export function register_match_skills_tool(server: mcp_server_sdk, runtime: mcp_
             };
         }
         const agent_id = resolve_agent(child.access, input.agent_id);
-        const matches = await project.matchSkills(project_id, input.query, agent_id, input.limit);
-        const loadout = await project.resolveAssetLoadout(project_id, {
+        const { matches, loadout } = await project.matchSkillsWithLoadout(project_id, input.query, {
             query: input.query, user_id: child.access.user_id, team_ids: [...child.access.team_ids], roles: [...child.access.roles],
             agent_id, framework: child.access.framework ?? undefined, include_unbound: true, asset_types: ['skill'], token_budget: 32_768,
-        });
+        }, input.limit);
         const governed = new Set(loadout.selected.map((item) => String(item.asset.payload.skill_id ?? '')));
         const known_assets = new Set([...loadout.selected.map((item) => item.asset.asset_id), ...loadout.excluded.map((item) => item.asset_id)]);
         return {

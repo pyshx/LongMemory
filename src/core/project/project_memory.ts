@@ -29,7 +29,7 @@ import { collect_project_contradictions, recall_project_memory, type project_rec
 import { project_state, type project_event, type project_source_link } from './project_state.js';
 import { get_project_tasks, type project_task } from './project_tasks.js';
 import {
-    archive_project_skill, create_project_skill, get_project_skill, list_project_skills, match_project_skills, plan_skill_change,
+    archive_project_skill, create_project_skill, get_project_skill, list_project_skills, match_project_skills, match_skills, plan_skill_change,
     type active_project_skill, type project_skill, type project_skill_input, type project_skill_match, type project_skill_status, type skill_approval_change,
 } from './project_skills.js';
 import { active_skill_status, every_skill_status } from './project_skills.js';
@@ -477,6 +477,16 @@ export class project_memory {
     resolveAssetLoadout(project_id: string, input: memory_asset_loadout_input): Promise<memory_asset_loadout> {
         this.state(project_id);
         return resolve_memory_asset_loadout(this, project_id, input);
+    }
+
+    // Matches skills for the loadout's agent and resolves the skill loadout from one read of the
+    // skills, so each skill is trusted once.
+    async matchSkillsWithLoadout(
+        project_id: string, query: string, input: memory_asset_loadout_input, limit = 5,
+    ): Promise<{ matches: project_skill_match[]; loadout: memory_asset_loadout }> {
+        this.state(project_id);
+        const skills = await list_project_skills(this, project_id, every_skill_status);
+        return { matches: match_skills(skills, query, input.agent_id, limit), loadout: await resolve_memory_asset_loadout(this, project_id, input, skills) };
     }
 
     async decideAssetAccess(project_id: string, asset_id: string, context: memory_asset_access, permission: memory_asset_permission): Promise<memory_asset_decision> {

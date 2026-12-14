@@ -318,10 +318,15 @@ export const archive_project_skill = async (manager: project_memory, project_id:
     });
 };
 
-export const match_project_skills = async (manager: project_memory, project_id: string, query: string, agent_id?: string, limit = 5): Promise<project_skill_match[]> => {
+export const match_project_skills = async (manager: project_memory, project_id: string, query: string, agent_id?: string, limit = 5): Promise<project_skill_match[]> =>
+    match_skills(await list_project_skills(manager, project_id, active_skill_status), query, agent_id, limit);
+
+// Matches the active skills of a listing; the listing comes sorted by name.
+export const match_skills = (skills: readonly project_skill[], query: string, agent_id?: string, limit = 5): project_skill_match[] => {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('skill match limit must be an integer between 1 and 100');
     const query_tokens = tokens(query);
-    return (await list_project_skills(manager, project_id, active_skill_status))
+    return skills
+        .filter((skill) => skill.status === 'active')
         .filter((skill) => !agent_id || !skill.agent_ids.length || skill.agent_ids.includes(agent_id))
         .map((skill) => {
             const matched_triggers = skill.triggers.filter((trigger) => {

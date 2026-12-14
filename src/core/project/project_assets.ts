@@ -304,8 +304,11 @@ const stored_assets = async (manager: project_memory, project_id: string): Promi
 const newer = (left: memory_asset_body, right: memory_asset_body): boolean =>
     left.version > right.version || left.version === right.version && left.updated_at > right.updated_at;
 
-export async function list_memory_assets(manager: project_memory, project_id: string, include_terminal = false): Promise<memory_asset[]> {
-    const derived = (await list_project_skills(manager, project_id, every_skill_status)).map(skill_asset);
+// skills, when given, is a listing of every skill of the project the caller already read.
+export async function list_memory_assets(
+    manager: project_memory, project_id: string, include_terminal = false, skills?: readonly project_skill[],
+): Promise<memory_asset[]> {
+    const derived = (skills ?? await list_project_skills(manager, project_id, every_skill_status)).map(skill_asset);
     const latest = new Map<string, stored_asset>();
     const shadowed = new Set(derived.map((asset) => asset.asset_id));
     for (const asset of await stored_assets(manager, project_id)) {
@@ -509,14 +512,16 @@ const context_for = (asset: memory_asset, binding: memory_asset_binding | null):
     return { ...base, mode };
 };
 
-export async function resolve_memory_asset_loadout(manager: project_memory, project_id: string, input: memory_asset_loadout_input): Promise<memory_asset_loadout> {
+export async function resolve_memory_asset_loadout(
+    manager: project_memory, project_id: string, input: memory_asset_loadout_input, skills?: readonly project_skill[],
+): Promise<memory_asset_loadout> {
     const token_budget = input.token_budget ?? 2_048;
     if (!Number.isInteger(token_budget) || token_budget < 64 || token_budget > 32_768) throw new Error('asset loadout token_budget must be an integer between 64 and 32768');
     const now = input.now ?? Date.now();
     const query_tokens = tokenize(input.query);
     const excluded: memory_asset_loadout['excluded'] = [];
     const candidates: memory_asset_loadout_item[] = [];
-    for (const asset of await list_memory_assets(manager, project_id, true)) {
+    for (const asset of await list_memory_assets(manager, project_id, true, skills)) {
         if (input.asset_types?.length && !input.asset_types.includes(asset.type)) { excluded.push({ asset_id: asset.asset_id, reason: 'asset type not requested' }); continue; }
         if (asset.status !== 'approved') { excluded.push({ asset_id: asset.asset_id, reason: `asset status is ${asset.status}` }); continue; }
         if (asset.expires_at !== null && asset.expires_at <= now) { excluded.push({ asset_id: asset.asset_id, reason: 'asset expired' }); continue; }

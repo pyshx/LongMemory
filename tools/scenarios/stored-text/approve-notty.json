@@ -7,7 +7,7 @@
         "name": "longmemory_manage_skill",
         "arguments": {
           "action": "create",
-          "project_id": "stored-text-lane",
+          "project_id": "${PROJECT}",
           "skill_id": "skill:cleanup",
           "name": "Disk cleanup",
           "description": "Free disk space",
@@ -35,7 +35,7 @@
         "--db",
         "${DB}",
         "--project",
-        "stored-text-lane"
+        "${PROJECT}"
       ],
       "stdin": "skill:cleanup\n",
       "expect": {
@@ -54,7 +54,7 @@
         "--db",
         "${DB}",
         "--project",
-        "stored-text-lane",
+        "${PROJECT}",
         "--json"
       ],
       "expect": {
@@ -71,7 +71,7 @@
       "params": {
         "name": "longmemory_match_skills",
         "arguments": {
-          "project_id": "stored-text-lane",
+          "project_id": "${PROJECT}",
           "query": "cleanup the disk"
         }
       },

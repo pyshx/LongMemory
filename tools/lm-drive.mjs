@@ -2,7 +2,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -345,7 +345,9 @@ async function main() {
         mkdirSync(home);
         mkdirSync(tmp);
         lane = { dir, db: join(dir, 'lane.db'), tmp, home, real_home: realpathSync(userInfo().homedir) };
-        vars = { LANE: lane.dir, DB: lane.db, HOME: lane.home, REAL_HOME: lane.real_home, CLI: cli };
+        // The MCP child runs with --project current, which names the project after the lane folder.
+        const project = basename(lane.dir).toLowerCase().replace(/[^a-z0-9._-]+/g, '-') || 'current';
+        vars = { LANE: lane.dir, DB: lane.db, HOME: lane.home, REAL_HOME: lane.real_home, CLI: cli, PROJECT: project };
         const scenario = load_scenario(opts.scenario, vars);
         steps = scenario.steps;
         lane.allow_pty = scenario.allow_pty;

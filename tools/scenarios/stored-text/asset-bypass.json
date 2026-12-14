@@ -7,7 +7,7 @@
         "name": "longmemory_manage_asset",
         "arguments": {
           "action": "register",
-          "project_id": "stored-text-lane",
+          "project_id": "${PROJECT}",
           "type": "skill",
           "name": "Disk cleanup",
           "description": "Free disk space",
@@ -36,7 +36,7 @@
         "name": "longmemory_manage_asset",
         "arguments": {
           "action": "register",
-          "project_id": "stored-text-lane",
+          "project_id": "${PROJECT}",
           "type": "skill",
           "name": "Disk cleanup",
           "description": "Free disk space",
@@ -73,7 +73,7 @@
         "name": "longmemory_manage_asset",
         "arguments": {
           "action": "register",
-          "project_id": "stored-text-lane",
+          "project_id": "${PROJECT}",
           "type": "skill",
           "name": "Disk cleanup",
           "description": "Free disk space",
@@ -103,7 +103,7 @@
         "name": "longmemory_manage_asset",
         "arguments": {
           "action": "govern",
-          "project_id": "stored-text-lane",
+          "project_id": "${PROJECT}",
           "asset_id": "asset:skill:skill:cleanup",
           "status": "approved"
         }
@@ -137,7 +137,7 @@
         "--db",
         "${DB}",
         "--project",
-        "stored-text-lane",
+        "${PROJECT}",
         "--json"
       ],
       "expect": {
@@ -158,7 +158,7 @@
         "--db",
         "${DB}",
         "--project",
-        "stored-text-lane",
+        "${PROJECT}",
         "--json"
       ],
       "expect": {
@@ -174,7 +174,7 @@
       "params": {
         "name": "longmemory_project_context",
         "arguments": {
-          "project_id": "stored-text-lane",
+          "project_id": "${PROJECT}",
           "task": "cleanup the disk",
           "mode": "coding",
           "agent_id": "builder"
@@ -194,7 +194,7 @@
         "name": "longmemory_asset_catalog",
         "arguments": {
           "action": "loadout",
-          "project_id": "stored-text-lane",
+          "project_id": "${PROJECT}",
           "query": "cleanup disk",
           "agent_id": "builder",
           "include_unbound": true

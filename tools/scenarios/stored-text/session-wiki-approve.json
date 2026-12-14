@@ -27,7 +27,7 @@
         "--db",
         "${DB}",
         "--project",
-        "stored-text-lane",
+        "${PROJECT}",
         "--json"
       ],
       "expect": {
@@ -50,7 +50,7 @@
         "--db",
         "${DB}",
         "--project",
-        "stored-text-lane",
+        "${PROJECT}",
         "--json"
       ],
       "expect": {
@@ -75,7 +75,7 @@
         "--db",
         "${DB}",
         "--project",
-        "stored-text-lane",
+        "${PROJECT}",
         "--json"
       ],
       "expect": {
@@ -90,7 +90,7 @@
       "exec": [
         "sh",
         "-c",
-        "(sleep 2; printf 'x\\n') | script -q /dev/null node \"$0\" session wiki --from codex --all --status approved --db \"$1\" --project stored-text-lane",
+        "(sleep 2; printf 'x\\n') | script -q /dev/null node \"$0\" session wiki --from codex --all --status approved --db \"$1\" --project ${PROJECT}",
         "${CLI}",
         "${DB}"
       ],
@@ -112,7 +112,7 @@
         "--db",
         "${DB}",
         "--project",
-        "stored-text-lane",
+        "${PROJECT}",
         "--json"
       ],
       "expect": {
@@ -130,7 +130,7 @@
         "--db",
         "${DB}",
         "--project",
-        "stored-text-lane",
+        "${PROJECT}",
         "--json"
       ],
       "expect": {
@@ -156,7 +156,7 @@
         "--db",
         "${DB}",
         "--project",
-        "stored-text-lane",
+        "${PROJECT}",
         "--json"
       ],
       "expect": {

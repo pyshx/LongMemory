@@ -58,6 +58,15 @@ test('children run with HOME and TMPDIR inside the lane', () => {
     assert.ok(run.transcript.includes(`tmp=${run.lane}/tmp`), run.transcript);
 });
 
+test('${PROJECT} names the project that the MCP child resolves from the lane folder', () => {
+    const run = drive(write_scenario([
+        { name: 'decide', mcp: 'tools/call', params: { name: 'longmemory_remember_decision', arguments: { project_id: '${PROJECT}', decision: 'Use the lane-name canary', reason: 'test' } } },
+        { name: 'read through the cli', cli: ['project', 'decisions', '--db', '${DB}', '--project', '${PROJECT}', '--json'], expect: { contains: ['lane-name canary'] } },
+        { name: 'read through mcp without a project id', mcp: 'tools/call', params: { name: 'longmemory_project_context', arguments: { task: 'lane-name canary', mode: 'planning' } }, expect: { contains: ['lane-name canary'] } },
+    ]));
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+});
+
 test('the sandbox denies writes to a sibling dir, launchers, and the DNS socket', () => {
     const sibling = scratch('lm-drive-sibling-');
     const run = drive(write_scenario([

@@ -44,6 +44,7 @@ import { deterministic_multilingual_embeddings, type multilingual_embedding_prov
 import { sha256_hex } from './hash/content_hash.js';
 import type { embedding_context } from './embeddings/types.js';
 import { assert_memory_text_size } from './security/limits.js';
+import { assert_no_secrets, scannable_json } from './security/secret_scan.js';
 
 export type memory_store_kind = 'memory' | 'sqlite';
 export type recall_mode = 'strict' | 'historical' | 'associative' | 'world_grounded';
@@ -393,6 +394,7 @@ export function create_memory(config: memory_config = {}): long_memory {
         async ingest(event) {
             ensure_open();
             assert_memory_text_size(event.text);
+            assert_no_secrets(event.text, scannable_json(event.metadata));
             const language = event.language ?? detect_language(event.text).language ?? cfg.default_language;
             let translated_text = event.translated_text ?? null;
             let translation_provenance = event.translation_provenance ?? null;
@@ -568,6 +570,7 @@ export function create_memory(config: memory_config = {}): long_memory {
         },
         async applyImportPlan(plan) {
             assert_importable();
+            assert_no_secrets(scannable_json(plan));
             if (!plan.connector_id || !plan.source_type || !plan.sync_item_id) throw new Error('connector plan identity is required');
             for (const node of plan.nodes_to_create) {
                 if (!node.source_type || !node.external_id || !node.recorded_at || !node.provenance) {

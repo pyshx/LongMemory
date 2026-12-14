@@ -25,7 +25,7 @@ import { panel } from '../output/panel.js';
 
 export const serve_command: cli_command = async (context) => {
     command_flags(context, ['host', 'port', 'mcp-http']);
-    const base = load_server_config(context.env);
+    const base = load_server_config(context.env, { allow_remote_embeddings: has(context, 'allow-remote-embeddings') });
     const port = number_flag(context, 'port', base.port)!;
     if (!Number.isInteger(port) || port < 0 || port > 65_535) throw new cli_error('validation_error', '--port must be an integer between 0 and 65535', exit_codes.validation);
     const config = {

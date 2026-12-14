@@ -44,6 +44,7 @@ export const local_mcp_config = (context: cli_context, space: string | null) => 
     requested_space: space,
     space_explicit: space !== null,
     allowed_tools: allowed_tools(context),
+    allow_remote_embeddings: has(context, 'allow-remote-embeddings'),
 });
 
 // Without --remote a configured server is named on stderr and skipped, and client.json is not parsed.

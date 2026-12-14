@@ -66,6 +66,7 @@ command equivalent.
 | `--jsonl`     | Stream progress records, then a summary      |
 | `--no-color`  | Disable ANSI color in the interactive banner |
 | `--help`      | Print command help as JSON                   |
+| `--allow-remote-embeddings` | Allow an embedding provider that is not on this machine |
 
 The database path resolves in this order: `--db`, `LONGMEMORY_DB_PATH`, then `./longmemory.db`. All stateful commands use SQLite.
 

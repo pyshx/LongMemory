@@ -79,9 +79,33 @@ export function load_embedding_environment(env: NodeJS.ProcessEnv = process.env)
     };
 }
 
-export function create_embedding_environment(env: NodeJS.ProcessEnv = process.env, dependencies: embedding_provider_dependencies = {}) {
+const is_loopback_url = (raw: string | undefined) => {
+    if (!raw) return true;
+    try {
+        const host = new URL(raw).hostname.replace(/^\[|\]$/g, '');
+        return host === 'localhost' || host === '::1' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
+    } catch {
+        return false;
+    }
+};
+
+const is_remote_provider = (config: embedding_provider_config, name: embedding_provider_name) =>
+    name === 'synthetic' ? false
+        : name === 'ollama' ? !is_loopback_url(config.ollama_url)
+            : name === 'local' ? !is_loopback_url(config.local_url)
+                : true;
+
+export type embedding_environment_options = { allow_remote?: boolean };
+
+export function create_embedding_environment(env: NodeJS.ProcessEnv = process.env, dependencies: embedding_provider_dependencies = {}, options: embedding_environment_options = {}) {
     const config = load_embedding_environment(env);
     if (!config) return null;
+    const remote = [config.provider, ...config.fallback].filter((name) => is_remote_provider(config, name));
+    if (remote.length && !options.allow_remote) {
+        const warn = dependencies.logger ?? ((message: string) => process.stderr.write(`[longmemory] ${message}\n`));
+        warn(`remote embedding provider ${[...new Set(remote)].join(', ')} needs --allow-remote-embeddings; using built-in local embeddings`);
+        return null;
+    }
     const embedding_provider = create_embedding_stack(config, dependencies);
     const multilingual_embedding_provider = {
         embed: (text: string, language?: string) => embedding_provider.embed(text, { language, purpose: 'document' }),

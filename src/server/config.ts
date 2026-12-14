@@ -78,8 +78,8 @@ function require_api_key_for_exposed_binds(config: server_config): void {
     }
 }
 
-export function load_server_config(env: NodeJS.ProcessEnv = process.env): server_config {
-    const embeddings = create_embedding_environment(env, { logger: (message) => console.warn(`[longmemory] ${message}`) });
+export function load_server_config(env: NodeJS.ProcessEnv = process.env, options: { allow_remote_embeddings?: boolean } = {}): server_config {
+    const embeddings = create_embedding_environment(env, { logger: (message) => console.warn(`[longmemory] ${message}`) }, { allow_remote: options.allow_remote_embeddings });
     const config: server_config = {
         host: first(env, 'LONGMEMORY_HOST', 'OM_HOST') || '127.0.0.1',
         port: num_alias(env, ['LONGMEMORY_PORT', 'PORT', 'OM_PORT'], 7331, 0, 65_535),

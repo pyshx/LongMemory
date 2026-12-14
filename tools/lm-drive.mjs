@@ -347,7 +347,7 @@ async function main() {
         lane = { dir, db: join(dir, 'lane.db'), tmp, home, real_home: realpathSync(userInfo().homedir) };
         // The MCP child runs with --project current, which names the project after the lane folder.
         const project = basename(lane.dir).toLowerCase().replace(/[^a-z0-9._-]+/g, '-') || 'current';
-        vars = { LANE: lane.dir, DB: lane.db, HOME: lane.home, REAL_HOME: lane.real_home, CLI: cli, PROJECT: project };
+        vars = { LANE: lane.dir, DB: lane.db, HOME: lane.home, REAL_HOME: lane.real_home, CLI: cli, ROOT: opts.root, TOOLS: TOOL_DIR, PROJECT: project };
         const scenario = load_scenario(opts.scenario, vars);
         steps = scenario.steps;
         lane.allow_pty = scenario.allow_pty;

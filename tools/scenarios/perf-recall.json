@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {
+      "name": "median latency of 200 recall and match_skills calls on 1000 memories, skills approved with a software key where the checkout signs approvals",
+      "exec": ["node", "${TOOLS}/perf/read-latency.mjs", "${ROOT}", "200"],
+      "expect": {
+        "ok": true,
+        "contains": ["\"recall\":{\"median_ms\"", "\"match_skills\":{\"median_ms\"", "\"ok\":200}"]
+      }
+    }
+  ]
+}

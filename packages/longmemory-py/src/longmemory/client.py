@@ -20,6 +20,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
+from .envelope import parse_enveloped_json
 from .errors import LongMemoryConnectionError, LongMemoryError
 
 JsonObject = dict[str, Any]
@@ -131,7 +132,8 @@ class LongMemory:
         return self.request("POST", "/v1/ingest", body={"user_id": identity, "text": text, **fields})
 
     def recall(self, text: str, *, mode: str = "associative", **fields: Any) -> JsonObject:
-        return self.request("POST", "/v1/recall", body={"text": text, "mode": mode, **fields})
+        reply = self.request("POST", "/v1/recall", body={"text": text, "mode": mode, **fields})
+        return parse_enveloped_json(reply)
 
     def explain(self, memory_id: str) -> JsonObject:
         return self.request("GET", f"/v1/explain/{quote(memory_id, safe='')}")

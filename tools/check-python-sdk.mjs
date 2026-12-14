@@ -70,6 +70,14 @@ if (!python) {
     }
 }
 
+if (python && !errors.length && existsSync(join(sdk_root, 'tests'))) {
+    try {
+        execFileSync(python, ['-m', 'unittest', 'discover', '-s', 'tests'], { cwd: sdk_root, stdio: 'pipe' });
+    } catch (error) {
+        errors.push(`python tests failed: ${error.stderr?.toString().trim() || error.message}`);
+    }
+}
+
 if (errors.length) {
     console.error('sdk:python:check failed:');
     for (const error of errors) console.error(`  - ${error}`);

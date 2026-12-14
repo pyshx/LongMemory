@@ -46,6 +46,8 @@ async with AsyncLongMemory(api_key="change-me", user_id="alice") as memory:
     result = await memory.recall("When is the release?")
 ```
 
+`recall` parses the one `<longmemory-data>` envelope the server wraps around stored text and returns the JSON result; it raises `LongMemoryError` when the reply holds no envelope or more than one.
+
 Available methods: `health`, `ingest`, `recall`, `explain`, `worlds`, `world`, `entity`, `timeline`, `stats`, `runtime`, and generic `request`.
 
 Start the server with:

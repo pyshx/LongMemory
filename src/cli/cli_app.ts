@@ -103,7 +103,7 @@ const help = {
     usage: 'longmemory <command> [arguments] [flags]',
     global_flags: ['--db <path>', '--project <id>', '--user <id>', '--control-db <path>', '--json', '--jsonl', '--pretty', '--compact', '--no-color', '--silent', '--interactive', '--dry-run', '--token-budget <number>', '--cwd <path>'],
     commands: [
-        'status', 'init', 'doctor', 'serve [--host <host>] [--port <port>] [--mcp-http]', 'mcp [--read-only] [--server <url> --token-file <path>] [--space <space>]',
+        'status', 'init', 'doctor', 'serve [--host <host>] [--port <port>] [--mcp-http] [--allow-remote-embeddings]', 'mcp [--read-only] [--allow-tools <a,b>] [--allow-remote-embeddings] [--remote [--server <url> --token-file <path>] [--space <space>]]',
         'ingest "memory" [--stdin] [--type <type>] [--source <source>]', 'recall "query" [--mode <mode>]', 'explain <memory-id>',
         'purge <memory-id> | --project <id> | --match <text> [--audit <path>]',
         'timeline <entity|project|memory>', 'memory list [--limit <n>] [--status <status>]',

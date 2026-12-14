@@ -40,6 +40,7 @@ test('the default db path, :memory:, and absolute paths are accepted', () => {
     const dirs = with_dirs();
     try {
         assert.equal(resolve_db([], { HOME: dirs.home }, dirs.cwd).db_path.endsWith(join('.longmemory', 'project.db')), true);
+        assert.equal(resolve_db(['--db', './.longmemory/project.db'], { HOME: dirs.home }, dirs.cwd).db_path, resolve_db([], { HOME: dirs.home }, dirs.cwd).db_path);
         assert.equal(resolve_db(['--db', ':memory:'], { HOME: dirs.home }, dirs.cwd).db_path, ':memory:');
         assert.equal(resolve_db(['--db', join(dirs.home, 'a.db')], { HOME: dirs.home }, dirs.cwd).db_path, join(dirs.home, 'a.db'));
     } finally {

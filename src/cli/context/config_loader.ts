@@ -14,7 +14,7 @@
 
 
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, normalize, resolve } from 'node:path';
 import { detect_cwd_project } from './cwd_project.js';
 
 export type cli_value = string | boolean | string[];
@@ -87,7 +87,7 @@ const expand_home = (path: string, env: NodeJS.ProcessEnv) => {
 const db_path = (requested: string, root: string, env: NodeJS.ProcessEnv) => {
     if (requested === ':memory:') return requested;
     const path = expand_home(requested, env);
-    if (!isAbsolute(path) && path !== default_db_path) throw new Error(`database path must be absolute or start with ~/: ${requested}`);
+    if (!isAbsolute(path) && normalize(path) !== default_db_path) throw new Error(`database path must be absolute or start with ~/: ${requested}`);
     return resolve(root, path);
 };
 

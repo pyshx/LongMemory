@@ -39,7 +39,7 @@ the end of this file for historical context.
   and `pwd`, `password is X`, homoglyph keywords, base64 or percent-encoded
   tokens, tokens split across lines or by zero-width characters, postgres URLs
   with inline passwords, and a password that is only digits or starts with an
-  identifier followed by `(` or `[`. A 64 KB write can take 1 to 2.5 s to scan.
+  identifier followed by `(` or `[`, or sits on the line after `password:`. A 64 KB write can take 1 to 2.5 s to scan.
 
 ### Stored text is returned as data
 

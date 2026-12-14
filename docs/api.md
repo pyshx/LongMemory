@@ -169,6 +169,8 @@ fit the requested `token_budget`.
 }
 ```
 
+Both routes return agent-written text, so `data` is one string: a header that marks the block as stored data, then the result as JSON between one `<longmemory-data>` and `</longmemory-data>` pair. Less-than signs and their look-alikes inside the JSON are escaped as `\u` sequences, so `JSON.parse` of the text between the tags gives the result object. Treat a reply without exactly one pair as an error.
+
 ## Manage project memory
 
 `POST /v1/project/memory/manage` requires a writable space and an existing

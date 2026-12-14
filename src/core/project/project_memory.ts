@@ -55,6 +55,7 @@ import {
 } from './project_world.js';
 import { assert_memory_text_size } from '../security/limits.js';
 import type { approval_plan, approval_verifier, operator_signer } from '../security/approval.js';
+import { derived_object_id } from '../security/approval.js';
 import { installed_verifier } from '../security/approval_key.js';
 
 export type project_memory_config = project_config & {
@@ -298,7 +299,7 @@ export class project_memory {
                 }
                 if (asset) {
                     const { type, description } = asset;
-                    const asset_id = `asset:${type}:${connector_id}`;
+                    const asset_id = derived_object_id(`asset:${type}:`, connector_id);
                     const prior = await this.getAsset(project_id, asset_id);
                     const keep_signed = prior?.status === 'approved';
                     if (!keep_signed) await this.registerAsset(project_id, {
@@ -439,7 +440,7 @@ export class project_memory {
         return this.serialized(async () => {
             const state = this.state(project_id);
             const session = await import_project_session(this.memory, state.project, state, input);
-            const asset_id = input.asset_id ?? `asset:chat_memory:${session.session_id}`;
+            const asset_id = input.asset_id ?? derived_object_id('asset:chat_memory:', session.session_id);
             await this.registerAsset(project_id, {
                 asset_id, type: 'chat_memory', name: input.asset_name ?? `${session.provider} session ${session.session_id}`,
                 description: `${session.message_count} imported conversation turns for ${session.agent_id}`,

@@ -1039,3 +1039,18 @@ test('listProjectSkills still takes the include_archived flag of earlier release
     assert.deepEqual(await ids(new Set(['proposed'])), [proposed.skill_id]);
     await memory.close();
 });
+
+test('a session id outside the asset id characters imports under a derived asset id inside them', async () => {
+    const memory = createMemory({ store: 'memory' });
+    const config = { tenant_id: 'default', project_id: 'release', name: 'Release' };
+    const manager = new project_memory({ memory, ...config });
+    await manager.createProject(config);
+    const session = { session_id: 'rollout-2026-12-14T10-00-00-Sess_ABC', agent_id: 'codex', provider: 'codex', messages: [{ role: 'user' as const, content: 'Tag the build.', at: 1_000 }] };
+    await manager.importSession('release', session);
+    const assets = (await manager.listAssets('release')).filter((asset) => asset.type === 'chat_memory');
+    assert.equal(assets.length, 1);
+    assert.match(assets[0].asset_id, /^asset:chat_memory:rollout-2026-12-14t10-00-00-sess_abc-[0-9a-f]{12}$/);
+    await assert.rejects(manager.importSession('release', session), /already imported/);
+    assert.deepEqual((await manager.listAssets('release')).filter((asset) => asset.type === 'chat_memory').map((asset) => asset.asset_id), [assets[0].asset_id]);
+    await memory.close();
+});

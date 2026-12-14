@@ -55,6 +55,13 @@ export const checked_object_id = (id: string, kind: approval_kind): string => {
     return id;
 };
 
+export const derived_object_id = (prefix: string, source: string): string => {
+    const id = `${prefix}${source}`;
+    if (object_id.test(id)) return id;
+    const readable = source.toLowerCase().replace(/[^a-z0-9:._-]+/g, '-').slice(0, 48);
+    return `${prefix}${readable}-${sha256(source).slice(0, 12)}`;
+};
+
 export const usable_version = (version: number): boolean => Number.isSafeInteger(version) && version >= 1;
 
 export type stored_signature = { readonly key_id: string; readonly der_base64: string };

@@ -23,7 +23,7 @@ export const worlds_route: route_handler = async ({ runtime, params }) => {
 };
 
     export const worlds_list_route: route_handler = async ({ runtime, query }) => {
-        const zone = query.get('zone');
+        const zone = query.get('zone') ?? undefined;
         if (zone && !['endocortex', 'exocortex', 'mixed'].includes(zone)) throw new api_error(400, 'validation_error', 'zone must be endocortex, exocortex, or mixed');
         const raw_limit = query.get('limit');
         const limit = raw_limit === null ? undefined : Number(raw_limit);

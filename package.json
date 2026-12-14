@@ -21,7 +21,7 @@
         "temporal"
     ],
     "engines": {
-        "node": ">=20"
+        "node": ">=24"
     },
     "packageManager": "pnpm@11.5.2",
     "type": "module",
@@ -82,6 +82,7 @@
         "build:approval": "node -e \"require('fs').mkdirSync('tools/approval-helper/build',{recursive:true})\" && swiftc -O -o tools/approval-helper/build/longmemory-approval tools/approval-helper/main.swift tools/approval-helper/reason.swift",
         "test:approval-reason": "node -e \"require('fs').mkdirSync('tools/approval-helper/build',{recursive:true})\" && swiftc -o tools/approval-helper/build/reason-test tools/approval-helper/reason.swift tools/approval-helper/reason_test.swift && tools/approval-helper/build/reason-test",
         "recall:check": "tsx tools/check-recall.ts",
+        "rules:check": "node tools/gen-secret-rules.mjs --check",
         "release:check": "pnpm branding:check && pnpm release:files && pnpm sdk:python:check && pnpm dashboard:audit && pnpm typecheck && pnpm recall:check && pnpm extension:check && pnpm integration:check && pnpm bench:typecheck && pnpm bench:ci && pnpm build && pnpm extension:build && npm --prefix dashboard run build"
     },
     "devDependencies": {

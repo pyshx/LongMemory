@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -216,9 +216,7 @@ function build() {
 
 const { content, count } = build();
 if (process.argv.includes('--check')) {
-    let current = '';
-    try { current = readFileSync(OUTPUT, 'utf8'); } catch {}
-    if (current !== content) {
+    if (!existsSync(OUTPUT) || readFileSync(OUTPUT, 'utf8') !== content) {
         console.error(`${OUTPUT} is stale; run node tools/gen-secret-rules.mjs`);
         process.exit(1);
     }

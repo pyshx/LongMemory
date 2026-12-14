@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { control_db, type control_db_options } from './control_db.js';
+import { SecretDetectedError } from '../core/security/secret_scan.js';
 import { control_error } from './errors.js';
 import { create_token_value, parse_token } from './token.js';
 
@@ -126,4 +127,18 @@ test('token modules produce a parseable id and fixed-length hash', () => {
     assert.equal(parse_token(value.token)?.secret.length, 43);
     assert.equal(value.secret_hash.length, 64);
     assert.equal(parse_token('lm_bad'), null);
+});
+
+test('control writes refuse a secret in a free-text field and store nothing', () => {
+    const token = `ghp_${'q7Lm2Xv9Rt4Kp8Wz3Nc6Bh1Jd5Fs0Ga'}Yu4Ek`;
+    const refused = (error: unknown) => error instanceof SecretDetectedError && error.message === 'secret detected (github-pat)';
+    const store = with_db();
+    assert.throws(() => store.db.create_user({ id: 'bob', display_name: `Bob ${token}` }), refused);
+    assert.throws(() => store.db.create_team({ id: 'core', name: token }), refused);
+    store.db.create_user({ id: 'alice' });
+    assert.throws(() => store.db.create_token({ user_id: 'alice', label: `ci ${token}` }), refused);
+    assert.deepEqual(store.db.list_users().map((user) => user.id), ['alice']);
+    assert.deepEqual(store.db.list_teams(), []);
+    assert.deepEqual(store.db.list_tokens(), []);
+    store.close();
 });

@@ -100,10 +100,6 @@ export type memory_asset_body = {
     updated_at: number;
 };
 
-/**
- * An asset is approved only while the operator's signature verifies for its current version,
- * content, and bindings. A stored approved status without one reads as candidate.
- */
 export type memory_asset = memory_asset_body & (
     | { status: 'approved'; approval: verified_approval }
     | { status: unsigned_asset_status; approval: null });
@@ -301,7 +297,6 @@ const asset_nodes = async (manager: project_memory, project_id: string): Promise
 const stored_assets = async (manager: project_memory, project_id: string): Promise<stored_asset[]> =>
     (await asset_nodes(manager, project_id)).map((node) => parse_asset(node.metadata, node.id, node.temporal.recorded_at));
 
-// skills, when given, is a listing of every skill of the project the caller already read.
 export async function list_memory_assets(
     manager: project_memory, project_id: string, include_terminal = false, skills?: readonly project_skill[],
 ): Promise<memory_asset[]> {

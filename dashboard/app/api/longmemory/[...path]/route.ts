@@ -42,7 +42,6 @@ async function call(path: string, init: RequestInit = {}): Promise<any> {
     return payload?.data ?? payload
 }
 
-// A route that returns stored text sends its data as one enveloped string; anything else is an error.
 const stored = async (path: string, init: RequestInit = {}): Promise<any> => parse_enveloped_json<any>(await call(path, init))
 
 const primaryFacet = (node: json) => Object.entries(node.facets ?? {}).find(([, value]) => value !== null)?.[0] ?? 'semantic'

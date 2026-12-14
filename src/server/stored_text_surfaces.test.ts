@@ -25,6 +25,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { create_long_memory_app, routes } from './app.js';
 import type { server_config } from './config.js';
 import { parse_enveloped_json } from '../core/security/envelope.js';
+import { outside_envelope } from '../core/security/outside_envelope.test.js';
 import { control_db } from '../control/control_db.js';
 
 const marker = 'Qzmarker7f3a';
@@ -50,20 +51,9 @@ const listen = (server: Server): Promise<string> => new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`));
 });
 
-// Where the marker may appear in a text: only inside its one envelope. Returns the text with that
-// envelope's body removed, so a marker left in it sits outside the envelope.
-const outside_envelope = (text: string): string => {
-    const start = text.indexOf('<longmemory-data>');
-    if (start < 0) return text;
-    parse_enveloped_json(text);
-    return text.slice(0, start) + text.slice(text.indexOf('</longmemory-data>'));
-};
-
-// A REST reply with its data envelope's body removed.
 const rest_outside_envelope = ({ data, ...rest }: { data?: unknown }): string =>
     `${outside_envelope(String(data))}${JSON.stringify(rest)}`;
 
-// Every value stored under key anywhere in value.
 const values_in = (value: unknown, key: string): unknown[] => {
     const found: unknown[] = [];
     const visit = (item: unknown) => {
@@ -79,9 +69,6 @@ const values_in = (value: unknown, key: string): unknown[] => {
     return found;
 };
 
-// One server whose project holds the marker in every kind of agent-written text: a memory, a
-// decision, a task, a skill, and an asset, written through MCP the way an agent writes them, and a
-// memory and a caller-chosen path through REST.
 const seeded = async () => {
     const directory = mkdtempSync(join(tmpdir(), 'longmemory-stored-text-'));
     const control = new control_db(join(directory, 'control.db'));
@@ -143,8 +130,6 @@ const seeded = async () => {
     }
 };
 
-// A request for each route. A route added to the table without one here fails the walk, so a new
-// route cannot go unchecked.
 const route_bodies: Record<string, unknown> = {
     'POST /v1/ingest': { text: 'The standup moves to ten.' },
     'POST /v1/recall': { text: marker, mode: 'associative', token_budget: 1024 },
@@ -167,7 +152,7 @@ test('every REST route returns stored text only inside one envelope, and only pl
                 assert.ok(id, `${key}: the walk has no seeded ${name} for this route`);
                 return encodeURIComponent(id);
             });
-            if (route.method === 'POST') assert.ok(key in route_bodies, `${key}: the walk has no request body for this route`);
+            if (route.method === 'POST') assert.ok(key in route_bodies, `${key} has no request entry in route_bodies, so the walk cannot check this route`);
             const response = await f.rest(route.method, `${path}${route_queries[key] ?? ''}`, route_bodies[key]);
             assert.ok(response.status < 400 || key === 'POST /v1/project/memory/manage', `${key} returned ${response.status}: ${response.text}`);
             const payload = JSON.parse(response.text) as { data?: unknown };
@@ -195,7 +180,6 @@ test('a route that returns stored text, such as /v1/explain, carries the marker 
     }
 });
 
-// Arguments for each MCP tool. A tool registered without an entry here fails the walk.
 const tool_arguments = (ids: Awaited<ReturnType<typeof seeded>>['ids']): Record<string, Record<string, unknown>> => ({
     longmemory_who_am_i: {},
     longmemory_list_spaces: {},
@@ -236,7 +220,7 @@ test('every MCP tool, resource, and prompt returns stored text only inside one e
         assert.ok(tools.length > 0);
         let saw_marker = false;
         for (const { name } of tools) {
-            assert.ok(name in args, `${name}: the walk has no arguments for this tool`);
+            assert.ok(name in args, `${name} has no arguments entry, so the walk cannot check this tool`);
             const result = await f.client.callTool({ name, arguments: args[name] });
             const texts = (result.content as Array<{ type: string; text?: string }>).map((item) => {
                 assert.equal(item.type, 'text', `${name} returned ${item.type} content`);
@@ -276,13 +260,11 @@ test('every MCP tool, resource, and prompt returns stored text only inside one e
         }
         assert.ok(saw_marker, 'the resource walk must see the marker it seeded, or it proves nothing');
 
-        // A prompt is built from its caller's arguments and reads no stored text, so the marker
-        // must not appear in any prompt at all.
         const { prompts } = await f.client.listPrompts();
         for (const prompt of prompts) {
             const prompt_args = Object.fromEntries((prompt.arguments ?? []).map((argument) => [argument.name, 'the caller wrote this']));
             const reply = await f.client.getPrompt({ name: prompt.name, arguments: prompt_args });
-            assert.ok(!JSON.stringify(reply).includes(marker), `${prompt.name} returned stored text`);
+            assert.ok(!JSON.stringify(reply).includes(marker), `${prompt.name} returned stored text, but a prompt is built from its caller's arguments and must read none`);
         }
     } finally {
         await f.close();

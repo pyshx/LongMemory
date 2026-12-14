@@ -60,7 +60,6 @@ const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8
 
 export const canonical_payload = (payload: approval_payload): string => canonicalize(payload);
 
-/** The SHA-256 of a public key's SPKI DER, which the operator compares when installing it. */
 export const key_fingerprint = (public_key: KeyObject): string =>
     createHash('sha256').update(public_key.export({ type: 'spki', format: 'der' })).digest('hex');
 
@@ -68,7 +67,6 @@ export const key_id_of = (public_key: KeyObject): string => key_fingerprint(publ
 
 export const content_sha256 = (fields: Record<string, unknown>): string => sha256(canonicalize(fields));
 
-// target_type and the last four fields never contain ':', so each tuple parses back to one binding.
 export const binding_targets = (bindings: readonly memory_asset_binding[]): string[] => bindings
     .map((binding) => [binding.target_type, binding.target_id, binding.injection_mode, binding.enabled, binding.required, binding.priority].join(':'))
     .sort();
@@ -94,22 +92,12 @@ export const parse_signature = (value: unknown): stored_signature | null => {
 
 export const rejecting_verifier: approval_verifier = { verify: () => null };
 
-/** A stored signature is data a database edit can forge, so OpenSSL refusing its bytes is a failed verification. */
-const crypto_error = (error: unknown): boolean => /^ERR_(OSSL|CRYPTO)_/.test(String((error as NodeJS.ErrnoException | null)?.code ?? ''));
-
 const verdict_limit = 4096;
 
 export const key_verifier = (key: installed_key): approval_verifier => {
     const verdicts = new Map<string, verified_approval | null>();
     const decide = (payload: approval_payload, signature: stored_signature, message: string): verified_approval | null => {
-        let valid: boolean;
-        try {
-            valid = verify('sha256', Buffer.from(message, 'utf8'), { key: key.public_key, dsaEncoding: 'der' }, Buffer.from(signature.der_base64, 'base64'));
-        } catch (error) {
-            if (crypto_error(error)) return null;
-            throw error;
-        }
-        if (!valid) return null;
+        if (!verify('sha256', Buffer.from(message, 'utf8'), { key: key.public_key, dsaEncoding: 'der' }, Buffer.from(signature.der_base64, 'base64'))) return null;
         return Object.freeze({ [verified]: true as const, key_id: key.key_id, payload: Object.freeze({ ...payload, agents: Object.freeze([...payload.agents]) }) });
     };
     const verify_message = (payload: approval_payload, signature: stored_signature): verified_approval | null => {
@@ -126,7 +114,6 @@ export const key_verifier = (key: installed_key): approval_verifier => {
         verdicts.set(cache_key, verdict);
         return verdict;
     };
-    // A frozen payload object cannot change, so its verdict for a signature is decided once per key.
     const frozen_verdicts = new WeakMap<approval_payload, { readonly der_base64: string; readonly verdict: verified_approval | null }>();
     return {
         verify(payload, signature) {

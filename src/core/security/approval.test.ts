@@ -14,7 +14,7 @@
 
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import test from 'node:test';
 import { binding_targets, canonical_payload, changed_fields, key_fingerprint, key_id_of, key_verifier, parse_signature, same_approval, strongest_injection_mode, type approval_payload } from './approval.js';
 import { software_key } from './software_key.test.js';
@@ -35,6 +35,15 @@ test('a signature verifies only for the exact payload it signed', () => {
     ]) assert.equal(operator.verifier.verify(tampered, signature), null, JSON.stringify(tampered));
     assert.equal(operator.verifier.verify(payload, null), null);
     assert.equal(operator.verifier.verify(payload, { ...signature, der_base64: Buffer.from('garbage').toString('base64') }), null);
+});
+
+test('an empty, truncated, oversized, or wrong-curve signature reads as not verified', () => {
+    const operator = software_key();
+    const good = Buffer.from(operator.sign_payload(payload).der_base64, 'base64');
+    const p384 = sign('sha256', Buffer.from(canonical_payload(payload)), { key: generateKeyPairSync('ec', { namedCurve: 'secp384r1' }).privateKey, dsaEncoding: 'der' });
+    for (const bytes of [Buffer.alloc(0), good.subarray(0, 10), Buffer.concat([Buffer.from([0x30, 0x7f]), good.subarray(2)]), Buffer.alloc(5000, 0x30), p384, Buffer.concat([good, Buffer.from([0])])]) {
+        assert.equal(operator.verifier.verify(payload, { key_id: operator.key.key_id, der_base64: bytes.toString('base64') }), null, bytes.toString('hex').slice(0, 32));
+    }
 });
 
 test('a signature from another key does not verify, even under the installed key id', () => {

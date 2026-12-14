@@ -100,6 +100,4 @@ const current_verifier = (): approval_verifier => {
     return current.verifier;
 };
 
-// Re-checks the key file at most once a second, so a running server picks up install-key, a
-// replaced key, or a removed key without a restart.
 export const installed_verifier: approval_verifier = { verify: (payload, signature) => current_verifier().verify(payload, signature) };

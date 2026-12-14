@@ -23,23 +23,11 @@ import test from 'node:test';
 import { registered_commands, run_cli_app } from './cli_app.js';
 import { output_flags } from './context/config_loader.js';
 import { parse_enveloped_json } from '../core/security/envelope.js';
+import { outside_envelope } from '../core/security/outside_envelope.test.js';
 import { create_long_memory_app } from '../server/app.js';
 
 const marker = 'Qzmarker7f3a';
 
-// Removes the body of the one envelope a line holds, so a marker left in it sits outside it. A
-// --json line must be exactly one envelope around JSON.
-const outside_envelope = (line: string, json: boolean): string => {
-    const start = line.indexOf('<longmemory-data>');
-    const end = line.indexOf('</longmemory-data>');
-    if (start < 0 || end < start) return line;
-    if (json) parse_enveloped_json(line);
-    assert.equal(line.indexOf('<longmemory-data>', start + 1), -1, 'one envelope per line');
-    return line.slice(0, start) + line.slice(end);
-};
-
-// Arguments for each command, given the id of a seeded memory. A command registered without an
-// entry here, in not_run, or in the plain set fails the walk, so a new command cannot go unchecked.
 const command_arguments = (memory_id: string): Record<string, string[]> => ({
     'status': [],
     'ingest': ['The standup moves to ten.'],
@@ -107,7 +95,6 @@ const command_arguments = (memory_id: string): Record<string, string[]> => ({
     'doctor': [],
 });
 
-// Commands the walk cannot run, and why.
 const not_run: Record<string, string> = {
     'approval:pubkey': 'runs the Secure Enclave helper, which creates a key and can raise Touch ID',
     'serve': 'starts a long-running HTTP server; stored_text_surfaces.test.ts walks its routes',
@@ -173,7 +160,7 @@ test('every CLI command prints stored text only inside one envelope, and only pl
     let saw_marker = false;
     for (const { name, plain } of commands) {
         if (name in not_run) continue;
-        assert.ok(name in args, `${name}: the walk has no arguments for this command`);
+        assert.ok(name in args, `${name} has no arguments entry or not_run reason, so the walk cannot check this command`);
         for (const { label: mode, json, flags } of modes) {
             const { stdout, stderr } = await cli([...name.split(':'), ...args[name]], json, flags);
             assert.ok(!stderr.join('\n').includes(marker), `${name} (${mode}) printed stored text to stderr: ${stderr.join('\n')}`);

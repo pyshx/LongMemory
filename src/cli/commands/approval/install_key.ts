@@ -53,7 +53,6 @@ const assert_safe_directory = (path: string): void => {
     if (!stat.isDirectory() || stat.uid !== 0 || (stat.mode & 0o022) !== 0) throw new Error(`${path} must be a root-owned directory closed to group and world writes`);
 };
 
-// Writes beside the target and renames over it, so a reader sees the old key or the new one.
 const write_root_file = (path: string, text: string): void => {
     const temporary = join(dirname(path), `.approval.pub.${process.pid}.tmp`);
     const fd = openSync(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o644);

@@ -24,8 +24,6 @@ import { NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
 
 const unwrap = (value: unknown): unknown => value && typeof value === 'object' && 'data' in value ? (value as { data: unknown }).data : value;
 
-// Recall, Store, and Explain return stored text as one enveloped string. The node passes it on as
-// `data` unparsed, so an AI agent reading this tool's output still sees it marked as stored data.
 const item_json = (operation: string, data: unknown): INodeExecutionData['json'] =>
     operation === 'stats' ? data as INodeExecutionData['json'] : { data: data as string };
 

@@ -25,18 +25,12 @@ export const newer = (left: versioned, right: versioned): boolean =>
 
 export type review_rows = ReadonlyArray<readonly [string, unknown]>;
 
-/**
- * One kind's part of a signed change: what it is, the payload the operator signs, and how to
- * read and write it. plan_signed_change owns everything else.
- */
 export type signed_change<T extends { readonly approval: verified_approval }> = {
     readonly label: string;
     readonly title: string;
     readonly payload: approval_payload;
     readonly content: review_rows;
-    /** The node of the version the change builds on, which must still be the latest at commit. */
     readonly prior_node_id: string | null;
-    /** That version, when it reads as approved. */
     readonly approved_prior: T | null;
     readonly last_approved: () => Promise<{ readonly version: number; readonly content: review_rows } | null>;
     readonly latest_node_id: () => Promise<string | null>;
@@ -44,11 +38,6 @@ export type signed_change<T extends { readonly approval: verified_approval }> = 
     readonly approvals: approval_verifier;
 };
 
-/**
- * Plans a signed change. A change whose payload the prior approval already covers is unchanged.
- * Otherwise the operator reviews it, and the commit runs in this order: the prior must still be
- * the latest version, the signature must verify, then the write, which must read back approved.
- */
 export const plan_signed_change = async <T extends { readonly approval: verified_approval }>(change: signed_change<T>): Promise<approval_plan<T>> => {
     const { approved_prior, payload } = change;
     if (approved_prior && same_approval(approved_prior.approval.payload, payload)) return { unchanged: approved_prior };

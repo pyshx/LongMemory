@@ -38,11 +38,6 @@ export type asset_write =
 export const direct_binding = (bindings: readonly memory_asset_binding[] | undefined): boolean =>
     bindings?.some((binding) => binding.injection_mode === 'direct') ?? false;
 
-/**
- * The one routing rule for CLI asset writes: approving, or binding for direct injection, needs the
- * operator, so this opens the operator approval, and refuses, before the command reads anything.
- * action names the command in that refusal. Anything else is a plain write and needs no signer.
- */
 export const asset_signer = (action: string, status: memory_asset_status | undefined, direct: boolean): operator_signer | null => {
     if (status !== 'approved' && !direct) return null;
     if (status !== undefined && status !== 'approved') throw new Error('a direct binding is approved with the asset; pass --status approved');

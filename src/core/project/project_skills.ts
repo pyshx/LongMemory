@@ -74,10 +74,6 @@ export type project_skill_body = {
     updated_at: number;
 };
 
-/**
- * A skill is active only while the operator's signature verifies for its current version, content,
- * and agents. invalid_signature marks a proposed skill whose stored status claims more than that.
- */
 export type project_skill = project_skill_body & (
     | { status: 'active'; approval: verified_approval }
     | { status: 'proposed'; approval: null; invalid_signature: boolean }
@@ -142,16 +138,12 @@ const skill_payload = (skill: project_skill_body, space: memory_partition): appr
     content_sha256: content_sha256(skill_fields(skill)), injection_mode: 'direct', agents: binding_targets(skill_bindings(skill.agent_ids, '')),
 });
 
-// trusted keeps the last verdict and the skill built from it, so a read that gets the same verdict
-// returns the same frozen skill.
 type read_skill = {
     readonly stored: stored_skill;
     readonly payload: approval_payload;
     trusted?: { readonly approval: verified_approval | null; readonly skill: project_skill };
 };
 
-// The graph deep-freezes every node it holds, so a frozen node object always parses to the same skill
-// and approval payload; a node read back after any change is a new object and is parsed again.
 const read_nodes = new WeakMap<HydroNode, read_skill>();
 
 const read_skill_node = (node: HydroNode, space: memory_partition): read_skill => {
@@ -313,7 +305,6 @@ export const archive_project_skill = async (manager: project_memory, project_id:
 export const match_project_skills = async (manager: project_memory, project_id: string, query: string, agent_id?: string, limit = 5): Promise<project_skill_match[]> =>
     match_skills(await list_project_skills(manager, project_id, active_skill_status), query, agent_id, limit);
 
-// Matches the active skills of a listing; the listing comes sorted by name.
 export const match_skills = (skills: readonly project_skill[], query: string, agent_id?: string, limit = 5): project_skill_match[] => {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('skill match limit must be an integer between 1 and 100');
     const query_tokens = tokens(query);

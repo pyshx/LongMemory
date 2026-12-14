@@ -32,7 +32,6 @@ export type cli_context = {
     project_name: string; user_id: string; json: boolean; human: boolean; color: boolean; colors: cli_colors;
     silent: boolean; interactive: boolean; token_budget: number; dry_run: boolean; terminal_width: number; is_tty: boolean;
     pretty: boolean; compact: boolean; debug: boolean; jsonl: boolean; exit_code: number;
-    /** Whether the command's output may hold stored text, so emit wraps it in an envelope. */
     stored_text: boolean;
 };
 

@@ -22,10 +22,6 @@ import package_json from '../../package.json' with { type: 'json' };
 
 type cli_command_loader = () => Promise<cli_command>;
 
-/**
- * A command's output is enveloped as stored text unless its entry is `plain`: a plain command
- * prints no stored text. stored_text_commands.test.ts walks every command here and holds each to that.
- */
 type cli_entry = { load: cli_command_loader; plain?: true };
 
 const commands = new Map<string, cli_entry>([

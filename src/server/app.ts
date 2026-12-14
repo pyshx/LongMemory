@@ -57,11 +57,6 @@ export type route_context = {
 
 export type route_result = { status?: number; data: unknown };
 export type route_handler = (context: route_context) => Promise<route_result>;
-/**
- * A route's data goes out as one enveloped string, the same block an MCP tool reply carries,
- * unless the route is `plain`: a plain route returns no stored text. stored_text_routes.test.ts
- * walks every route here and holds each to that.
- */
 export type route = { method: string; path: string; handler: route_handler; plain?: true };
 export type server_options = { config?: server_config; memory?: long_memory };
 export type long_memory_app = {
@@ -188,8 +183,6 @@ export function create_long_memory_app(options: server_options = {}): long_memor
     });
     const handler: RequestListener = async (request, response) => {
         const started_at = performance.now();
-        // Metrics count a request under its route's path pattern, never the caller's path, so
-        // /v1/runtime reports no text a caller chose.
         let route_path = 'unmatched';
         let release = () => { };
         try {

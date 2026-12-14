@@ -60,7 +60,6 @@ export type project_memory_config = project_config & {
     memory?: long_memory;
     connector_registry?: ConnectorRegistry;
     readonly?: boolean;
-    /** Set only by tests; approval_seams.test.ts holds that production code never passes one. */
     verifier?: approval_verifier;
 };
 
@@ -476,8 +475,6 @@ export class project_memory {
         return resolve_memory_asset_loadout(this, project_id, input);
     }
 
-    // Matches skills for the loadout's agent and resolves the skill loadout from one read of the
-    // skills, so each skill is trusted once.
     async matchSkillsWithLoadout(
         project_id: string, query: string, input: memory_asset_loadout_input, limit = 5,
     ): Promise<{ matches: project_skill_match[]; loadout: memory_asset_loadout }> {

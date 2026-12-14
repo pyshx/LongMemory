@@ -21,8 +21,6 @@ import { shared_copies, skill_targets } from './skill-paths.mjs';
 
 export { shared_copies, skill_targets };
 
-// A target lives inside <dir>/<package>/; the package directory must already
-// exist so a missing package is reported, not invented.
 const package_directory = (target) => target.split('/').slice(0, 2).join('/');
 
 export function sync_integrations({ repo_root, dry_run = false, log = console.log, copies = shared_copies }) {

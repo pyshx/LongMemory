@@ -20,6 +20,27 @@ the end of this file for historical context.
 
 ## [Unreleased]
 
+### Secrets are refused and purge removes them
+
+- Writes that hold a secret are refused with `secret detected (<rule ids>)`
+  before translation, embedding, or storage. The scan uses the pinned gitleaks
+  v8.30.1 rules plus two chat rules (`authorization-bearer`,
+  `chat-credential-assignment`), runs on NFKC-normalized text, and covers
+  every string of an ingest event, import plan, project write, and entity
+  mention. Only a `vector` that is an array of numbers is skipped.
+- `chat-credential-assignment` lets through references and code, not values:
+  `${X}`, `$NAME`, `%NAME%`, `[UPPER]`, `{{x}}`, dotted names such as
+  `process.env.X` or `user.password!`, slash paths, calls and indexes such as
+  `getPassword(user)` or `os.environ["KEY"]`, and pure dates or numbers.
+- New `longmemory purge <id> | --project <p> | --match <text>` removes
+  matching memories from every table and the MCP audit file, zeroes freed
+  pages, and refuses with `database_busy` while another process holds the db.
+- Known misses: camelCase keys such as `dbPassword=` or `apiKey:`, `passwd`
+  and `pwd`, `password is X`, homoglyph keywords, base64 or percent-encoded
+  tokens, tokens split across lines or by zero-width characters, postgres URLs
+  with inline passwords, and a password that is only digits or starts with an
+  identifier followed by `(` or `[`. A 64 KB write can take 1 to 2.5 s to scan.
+
 ### Stored text is returned as data
 
 - Breaking: approval is the operator's Touch ID signature, not a status

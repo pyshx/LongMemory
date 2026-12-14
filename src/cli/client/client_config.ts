@@ -12,8 +12,9 @@
 *  usage : reads, writes, and resolves the per-user remote client config
 */
 
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { ensure_private_dir, ensure_private_file } from '../../core/security/private_files.js';
 import { cli_error, exit_codes } from '../output/errors.js';
 
 export type client_config = {
@@ -107,14 +108,9 @@ export function read_client_config(path: string): client_config {
 }
 
 export function write_client_config(path: string, config: client_config): void {
-    const directory = dirname(path);
-    const existed = existsSync(directory);
-    mkdirSync(directory, { recursive: true, mode: 0o700 });
-    // mkdir mode is subject to umask, so an existing directory keeps its mode while a new one is tightened.
-    if (!existed) chmodSync(directory, 0o700);
-    writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
-    // writeFileSync only applies the mode when it creates the file; an existing file keeps its old mode.
-    chmodSync(path, 0o600);
+    ensure_private_dir(dirname(path));
+    ensure_private_file(path);
+    writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`);
 }
 
 export function read_token_file(path: string): string {

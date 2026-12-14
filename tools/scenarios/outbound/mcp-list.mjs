@@ -1,6 +1,3 @@
-// usage: node mcp-list.mjs <cli.js> [mcp flags...]
-// Starts `longmemory mcp` with this process's env, lists tools, and calls the tool named in
-// LM_CALL ({"name":..., "arguments":...}) when set. Prints one JSON line.
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 

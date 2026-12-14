@@ -1,5 +1,3 @@
-// Time from spawning `longmemory mcp` to its first tools/list reply, on trunk and head, interleaved.
-// usage: node tools/perf/mcp-start.mjs <trunk checkout> <head checkout> [starts=20]
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import { loadavg, tmpdir } from 'node:os';

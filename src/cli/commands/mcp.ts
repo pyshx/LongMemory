@@ -47,7 +47,6 @@ export const local_mcp_config = (context: cli_context, space: string | null) => 
     allow_remote_embeddings: has(context, 'allow-remote-embeddings'),
 });
 
-// Without --remote a configured server is named on stderr and skipped, and client.json is not parsed.
 const resolve_remote = (context: cli_context): resolved_client => {
     if (has(context, 'remote')) {
         const remote = resolve_client_config({ server: flag(context, 'server'), token_file: flag(context, 'token-file') }, context.env);
@@ -90,7 +89,7 @@ export const mcp_command: cli_command = async (context) => {
             throw new cli_error('validation_error', '--allow-tools is not supported with a remote server; the server owns its tool list', exit_codes.validation);
         }
     }
-    const local = remote.mode === 'local' ? local_mcp_config(context, space) : null;
+    const tools = allowed_tools(context);
     const project_id = remote.mode === 'remote'
         ? resolve_proxy_project_id({ flag_project_id: flag(context, 'project'), env: context.env, config_project_id: remote.config.project_id, cwd: context.cwd })
         : context.project_id;
@@ -99,11 +98,11 @@ export const mcp_command: cli_command = async (context) => {
     if (context.dry_run) {
         const result = remote.mode === 'remote'
             ? { ok: true, command: 'mcp', dry_run: true, transport, server_url: remote.config.server_url, space, project_id, user_id: context.user_id }
-            : { ok: true, command: 'mcp', dry_run: true, transport, space, db_path: context.db_path, project_id, user_id: context.user_id, read_only: true, allowed_tools: local!.allowed_tools };
+            : { ok: true, command: 'mcp', dry_run: true, transport, space, db_path: context.db_path, project_id, user_id: context.user_id, read_only: true, allowed_tools: tools };
         const rows: Array<[string, unknown]> = [
             ...(remote.mode === 'remote'
                 ? [['Server', remote.config.server_url] as [string, unknown], ['Permissions', 'server-defined'] as [string, unknown]]
-                : [['Database', context.db_path] as [string, unknown], ['Mode', 'read-only preview'] as [string, unknown], ['Tools', local!.allowed_tools.length] as [string, unknown]]),
+                : [['Database', context.db_path] as [string, unknown], ['Mode', 'read-only preview'] as [string, unknown], ['Tools', tools.length] as [string, unknown]]),
             ['Transport', transport],
             ['Space', space ?? 'read default'],
             ['Project', project_id],
@@ -132,5 +131,5 @@ export const mcp_command: cli_command = async (context) => {
         return;
     }
 
-    await run_mcp_stdio(local!);
+    await run_mcp_stdio(local_mcp_config(context, space));
 };

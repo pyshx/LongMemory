@@ -1,7 +1,4 @@
 // Needs loopback TCP for the stub, so it runs outside the sandbox.
-// usage: node outbound.mjs <repo root> <lane dir> <remote-off|remote-env|embed-off>
-// Points the remote server or embedding URL at a local stub that counts requests, runs the
-// default (no opt-in) command, then the opt-in command as a control that the stub is reachable.
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';

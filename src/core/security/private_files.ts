@@ -16,7 +16,6 @@
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
-// Each folder this call creates is chmod 0700 after mkdir, so a loose umask cannot widen it.
 // Folders that already exist keep their mode because they may be shared, such as /tmp.
 export function ensure_private_dir(dir: string): void {
     const missing: string[] = [];

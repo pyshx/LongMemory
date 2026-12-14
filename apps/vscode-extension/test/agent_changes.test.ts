@@ -14,8 +14,17 @@
 
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import test from 'node:test';
-import { max_memory_text_chars, render_agent_change } from '../src/agent_changes.js';
+import { max_patch_bytes, render_agent_change } from '../src/agent_changes.js';
+
+const core_limits = readFileSync(resolve(__dirname, '../../../src/core/security/limits.ts'), 'utf8');
+const max_memory_text_chars = Number(/export const max_memory_text_chars = ([\d_]+);/.exec(core_limits)?.[1]?.replaceAll('_', ''));
+
+test('the patch cap equals the core memory text limit', () => {
+    assert.equal(max_patch_bytes, max_memory_text_chars);
+});
 
 test('an agent change set fits the memory text limit even when the patch setting asks for more', () => {
     const change = {

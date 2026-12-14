@@ -27,7 +27,7 @@
         "--db",
         "${DB}",
         "--project",
-        "stored-text",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -50,7 +50,7 @@
         "--db",
         "${DB}",
         "--project",
-        "stored-text",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -75,7 +75,7 @@
         "--db",
         "${DB}",
         "--project",
-        "stored-text",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -112,7 +112,7 @@
         "--db",
         "${DB}",
         "--project",
-        "stored-text",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -130,7 +130,7 @@
         "--db",
         "${DB}",
         "--project",
-        "stored-text",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -156,7 +156,7 @@
         "--db",
         "${DB}",
         "--project",
-        "stored-text",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {

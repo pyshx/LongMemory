@@ -62,7 +62,7 @@
       "expect": {
         "error": true,
         "contains": [
-          "direct injection"
+          "direct bindings need operator approval"
         ]
       }
     },
@@ -143,7 +143,7 @@
       "expect": {
         "error": true,
         "contains": [
-          "only the operator can approve an asset"
+          "needs an interactive terminal"
         ]
       }
     },
@@ -164,7 +164,7 @@
       "expect": {
         "error": true,
         "contains": [
-          "only the operator can approve an asset"
+          "needs an interactive terminal"
         ]
       }
     },

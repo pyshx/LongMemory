@@ -18,7 +18,7 @@
         "--db",
         "${DB}",
         "--project",
-        "stored-text",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -46,7 +46,7 @@
         "--db",
         "${DB}",
         "--project",
-        "stored-text",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -77,7 +77,7 @@
         "--db",
         "${DB}",
         "--project",
-        "stored-text",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -137,7 +137,7 @@
       "params": {
         "name": "longmemory_match_skills",
         "arguments": {
-          "project_id": "stored-text",
+          "project_id": "stored-text-lane",
           "query": "cleanup deploy"
         }
       },
@@ -157,7 +157,7 @@
         "--db",
         "${DB}",
         "--project",
-        "stored-text",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -177,7 +177,7 @@
         "--db",
         "${DB}",
         "--project",
-        "stored-text",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -200,7 +200,7 @@
         "--db",
         "${DB}",
         "--project",
-        "stored-text",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -224,7 +224,7 @@
         "--db",
         "${DB}",
         "--project",
-        "stored-text",
+        "stored-text-lane",
         "--json"
       ],
       "expect": {
@@ -240,7 +240,7 @@
       "params": {
         "name": "longmemory_project_context",
         "arguments": {
-          "project_id": "stored-text",
+          "project_id": "stored-text-lane",
           "task": "cleanup deploy",
           "mode": "coding"
         }

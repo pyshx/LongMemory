@@ -22,6 +22,22 @@ the end of this file for historical context.
 
 ### Stored text is returned as data
 
+- Breaking: approval is the operator's Touch ID signature, not a status
+  flag. A skill counts as active, and an asset as approved, only while a
+  signature from the root-owned key at `/usr/local/etc/longmemory/approval.pub`
+  verifies for its current version, content, and bindings. A stored status
+  without a valid signature reads as `proposed` or `candidate`, so skills and
+  assets approved by an earlier release must be approved again.
+- Breaking: `bindSkill`, `approveSkill`, and `bindProjectSkill` are removed.
+  Use `approveChange` or `approveProjectChange` with an operator signer, or
+  the CLI `skill approve` and `skill bind`.
+- Added: `longmemory approval pubkey`, `sudo longmemory approval install-key`
+  (reads the public key on stdin), and `pnpm build:approval`, which builds the
+  Secure Enclave helper.
+- Changed: an MCP or other unsigned change to an approved asset is stored as a
+  candidate instead of being refused. `asset:skill:<id>` is derived from its
+  skill and cannot be written. `session wiki --agent` and
+  `session wiki --status approved` need operator approval at a terminal.
 - Breaking: a skill written through MCP, the CLI, or the library now starts
   as `proposed`, not `active`. A proposed skill is not matched, not listed by
   default, and not in an asset loadout until an operator approves it at a

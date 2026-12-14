@@ -44,10 +44,17 @@ func utc_day(_ epoch_ms: Int) -> String {
     return formatter.string(from: Date(timeIntervalSince1970: Double(epoch_ms) / 1000))
 }
 
-// The target id is quoted, with any quote mark in it shown as ?, so it cannot pose as later fields.
+let quote_look_alikes: Set<Unicode.Scalar> = ["\u{2032}", "\u{2033}", "\u{2034}", "\u{2035}", "\u{2036}", "\u{2037}", "\u{2057}", "\u{02BA}", "\u{02DD}", "\u{02EE}", "\u{3003}", "\u{05F4}"]
+
+// The target id is quoted, with any quote mark or look-alike in it shown as ?, so it cannot pose as later fields.
 func quoted_id(_ id: String) -> String {
-    "\"" + shown_id(id.replacingOccurrences(of: "\"", with: "?")) + "\""
+    let unquoted = String(String.UnicodeScalarView(id.unicodeScalars.map { scalar in
+        scalar.properties.isQuotationMark || quote_look_alikes.contains(scalar) ? "?" : scalar
+    }))
+    return "\"" + shown_id(unquoted) + "\""
 }
+
+let shown_agent_limit = 8
 
 // An agent tuple is target_type:target_id:mode:enabled:required:priority; the target id may itself hold colons.
 func agent_target(_ tuple: String) -> String {
@@ -75,6 +82,7 @@ func approval_reason(_ payload: Data) -> String? {
     if op == "revoke" { return object["not_after"] is NSNull ? "\(head), \(content)" : nil }
     guard let not_after = object["not_after"] as? Int, not_after > 0 else { return nil }
     let mode = (object["injection_mode"] as? String).map { shown_id($0) } ?? "none"
-    let targets = agents.isEmpty ? (kind == "skill" ? "all agents" : "none") : agents.map(agent_target).joined(separator: ", ")
-    return "\(head), mode \(mode), agents \(targets), \(content), until \(utc_day(not_after))"
+    var targets = agents.isEmpty ? (kind == "skill" ? "all agents" : "none") : agents.prefix(shown_agent_limit).map(agent_target).joined(separator: ", ")
+    if agents.count > shown_agent_limit { targets += ", and \(agents.count - shown_agent_limit) more" }
+    return "\(head), \(content), until \(utc_day(not_after)), mode \(mode), agents \(targets)"
 }

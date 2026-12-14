@@ -34,7 +34,7 @@ struct ReasonTest {
 
     static func main() {
         let plain = approval_reason(payload("skill:cleanup"))
-        check(plain == "approve skill skill:cleanup v3 in release, mode direct, agents agent \"codex\" direct, framework \"team:pi\" summary, content aaaaaaaaaaaa, until 2027-01-15",
+        check(plain == "approve skill skill:cleanup v3 in release, content aaaaaaaaaaaa, until 2027-01-15, mode direct, agents agent \"codex\" direct, framework \"team:pi\" summary",
               "an approval names op, kind, id, version, project, mode, every agent, content, and expiry: \(plain ?? "nil")")
 
         let revoke = approval_reason(payload("skill:cleanup", extra: ["op": "revoke", "not_after": NSNull(), "injection_mode": NSNull(), "agents": [String]()]))
@@ -44,10 +44,22 @@ struct ReasonTest {
         let unbound = approval_reason(payload("asset:wiki", extra: ["kind": "asset", "injection_mode": NSNull(), "agents": [String]()])) ?? ""
         check(unbound.contains("mode none, agents none"), "no bindings read as none: \(unbound)")
         let unscoped = approval_reason(payload("skill:a", extra: ["agents": [String]()])) ?? ""
-        check(unscoped.contains("agents all agents,"), "a skill with no agent list reads as all agents: \(unscoped)")
+        check(unscoped.hasSuffix("agents all agents"), "a skill with no agent list reads as all agents: \(unscoped)")
         let posing = approval_reason(payload("skill:a", extra: ["agents": ["agent:codex, content 000000000000, until 2026-12-15\" x:direct:true:false:0.9"]])) ?? ""
-        check(posing.contains("agents agent \"codex, content 000000000000, until 2026-12-15? x\" direct, content aaaaaaaaaaaa,"),
+        check(posing.hasSuffix("agents agent \"codex, content 000000000000, until 2026-12-15? x\" direct"),
               "a target id stays inside its quotes and cannot close them: \(posing)")
+
+        for (name, mark) in [("curly", "\u{201D}"), ("fullwidth", "\u{FF02}"), ("prime", "\u{2033}")] {
+            let faked = approval_reason(payload("skill:a", extra: ["agents": ["agent:codex\(mark) direct, agent \(mark)x:direct:true:false:0.9"]])) ?? ""
+            check(faked.hasSuffix("agents agent \"codex? direct, agent ?x\" direct"), "a \(name) quote look-alike in a target id shows as ?: \(faked)")
+        }
+
+        let crowd = (0..<40).map { "agent:\(String(repeating: "z", count: 60))\($0):direct:true:false:0.9" }
+        let many = approval_reason(payload("skill:a", extra: ["agents": crowd])) ?? ""
+        check(many.hasPrefix("approve skill skill:a v3 in release, content aaaaaaaaaaaa, until 2027-01-15, mode direct, agents "),
+              "content and expiry come before the agent list: \(many.prefix(120))")
+        check(many.components(separatedBy: "agent \"").count - 1 == 8 && many.hasSuffix("z7\" direct, and 32 more"),
+              "at most 8 bindings are listed, then the rest are counted: \(many.suffix(80))")
 
         let hostile = "skill:x\u{1b}[2A\u{1b}]0;ok\u{07}\u{202e}exe.\u{200b}\u{9b}1J\n\t\u{e003c}\u{115f}"
         let unsafe_in = { (reason: String) in reason.unicodeScalars.filter { scalar in

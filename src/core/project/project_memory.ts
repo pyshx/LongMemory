@@ -300,13 +300,14 @@ export class project_memory {
                     const { type, description } = asset;
                     const asset_id = `asset:${type}:${connector_id}`;
                     const prior = await this.getAsset(project_id, asset_id);
-                    // The asset takes its time in this turn, as every write does, not the import's
-                    // completion time, which earlier writes in the queue may have passed.
-                    await this.registerAsset(project_id, {
+                    // An unsigned write cannot keep an approval, so a sync leaves an approved asset as the
+                    // operator signed it. The asset takes its time in this turn, as every write does, not
+                    // the import's completion time, which earlier writes in the queue may have passed.
+                    if (prior?.status !== 'approved') await this.registerAsset(project_id, {
                         asset_id, type, name: link.label, description,
                         owner_id: 'project', source_type: link.source_type, source_ref: effective.current_ref ?? connector_id,
                         content_ref: `longmemory://project/${encodeURIComponent(project_id)}/asset/${encodeURIComponent(asset_id)}`,
-                        status: prior ? undefined : 'candidate', visibility: prior?.visibility ?? 'project', confidence: report.failures.length ? 0.6 : 0.9,
+                        status: prior?.status ?? 'candidate', visibility: prior?.visibility ?? 'project', confidence: report.failures.length ? 0.6 : 0.9,
                         labels: [connector_id, link.source_type, link.world_kind],
                         payload: {
                             connector_id, world_id: state.project.world_ids[link.world_kind], snapshot_ref: effective.current_ref,

@@ -804,6 +804,41 @@ test('a connector sync embeds the asset it registers before it waits for its tur
     await memory.close();
 });
 
+test('a connector sync keeps the status its asset already has, an operator approval included', async () => {
+    const shown: SourceDocument[] = [];
+    const registry = new ConnectorRegistry().register('docs', () => {
+        const connector = default_connector_registry.load('docs');
+        const connect = connector.connect.bind(connector);
+        const sync = connector.sync.bind(connector);
+        connector.sync = async function* (params) {
+            await connect({ documents: [...shown] });
+            yield* sync(params);
+        };
+        return connector;
+    });
+    const memory = createMemory({ store: 'memory' });
+    const config = { tenant_id: 'default', project_id: 'release', name: 'Release' };
+    const operator = software_key();
+    const manager = new project_memory({ memory, ...config, verifier: operator.verifier, connector_registry: registry });
+    await manager.createProject(config);
+    await manager.linkSourceToProject('release', { connector_id: 'docs' });
+    const asset_id = 'asset:llm_wiki:docs';
+    const sync_new_document = async () => {
+        shown.push(release_documents[shown.length]);
+        assert.ok((await manager.syncProjectSource('release', 'docs')).node_ids.length > 0, 'the sync must import nodes, so it writes its asset');
+        return manager.getAsset('release', asset_id);
+    };
+
+    assert.equal((await sync_new_document())?.status, 'candidate', 'a first sync registers a candidate');
+    await manager.approveChange('release', { kind: 'asset', op: 'govern', asset_id, patch: {} }, operator.signer);
+    const approved = await manager.getAsset('release', asset_id);
+    assert.equal(approved?.status, 'approved');
+    const after = await sync_new_document();
+    assert.equal(after?.status, 'approved', 'a sync must not demote the operator\'s approval');
+    assert.equal(after?.version, approved?.version);
+    await memory.close();
+});
+
 // Every read of a project that depends on its kept state or on the skills and assets in the store.
 // The context's recall scores decay with the time of the read, so they are left out.
 const derived_reads = async (manager: project_memory) => ({

@@ -32,8 +32,7 @@ export type mcp_audit_entry = {
     error: string | null;
 };
 
-// A tool error can echo the input it rejected, so an error that holds a secret is logged by rule id only.
-function redact_secrets(error: string | null): string | null {
+function withhold_error_holding_secret(error: string | null): string | null {
     const ids = error ? scan_for_secrets(error) : [];
     return ids.length ? `error withheld: ${new SecretDetectedError(ids).message}` : error;
 }
@@ -46,7 +45,7 @@ export class mcp_audit_log {
     record(entry: Omit<mcp_audit_entry, 'id' | 'duration_ms'>): mcp_audit_entry {
         const value: mcp_audit_entry = {
             ...entry,
-            error: redact_secrets(entry.error),
+            error: withhold_error_holding_secret(entry.error),
             id: `mcp-audit:${entry.started_at}:${this.values.length + 1}`,
             duration_ms: Math.max(0, entry.completed_at - entry.started_at),
         };

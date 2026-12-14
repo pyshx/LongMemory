@@ -1,6 +1,4 @@
-// U2 lane 10: a local stub embedding provider must receive no request for a write that holds a secret.
 // Runs outside the lane sandbox because the sandbox denies TCP, including loopback.
-// usage: node tools/scenarios/secrets/embed-first.mjs <checkout with dist/> <empty lane dir>
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { createServer } from 'node:http';

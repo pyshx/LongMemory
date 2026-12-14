@@ -27,8 +27,7 @@ export class purge_busy_error extends Error {
     }
 }
 
-// keys: exact values that select a row; needles: lowercased text that selects a row when a scanned column holds it.
-type purge_state = { keys: Set<string>; needles: string[] };
+type purge_state = { exact_keys: Set<string>; lowercase_needles: string[] };
 
 type purge_rule = { table: string; id?: string; context?: string; collect?: string[]; exact?: string[]; scan?: string[] };
 
@@ -52,11 +51,10 @@ const rules: readonly purge_rule[] = [
 
 const text = (value: unknown): value is string => typeof value === 'string';
 
-// An entity keeps the lowercased tokens of the text that created it, so it goes when a purged text holds all of them.
-function context_hit(raw: unknown, state: purge_state): boolean {
+function purged_text_holds_entity_context(raw: unknown, state: purge_state): boolean {
     const tokens = text(raw) ? JSON.parse(raw) as unknown : null;
     if (!Array.isArray(tokens) || tokens.length === 0) return false;
-    return [...state.keys].some((key) => tokens.every((token) => text(token) && key.toLowerCase().includes(token)));
+    return [...state.exact_keys].some((key) => tokens.every((token) => text(token) && key.toLowerCase().includes(token)));
 }
 
 function apply_rule(db: Database.Database, rule: purge_rule, state: purge_state): string[] {
@@ -66,21 +64,21 @@ function apply_rule(db: Database.Database, rule: purge_rule, state: purge_state)
     const remove = db.prepare(`DELETE FROM ${rule.table} WHERE rowid = ?`);
     const removed: string[] = [];
     for (const [rowid, id, context, ...values] of rows) {
-        const hit = values.slice(collect.length, collect.length + exact.length).some((value) => text(value) && state.keys.has(value))
-            || values.slice(collect.length + exact.length).some((value) => text(value) && state.needles.some((needle) => value.toLowerCase().includes(needle)))
-            || context_hit(context, state);
+        const hit = values.slice(collect.length, collect.length + exact.length).some((value) => text(value) && state.exact_keys.has(value))
+            || values.slice(collect.length + exact.length).some((value) => text(value) && state.lowercase_needles.some((needle) => value.toLowerCase().includes(needle)))
+            || purged_text_holds_entity_context(context, state);
         if (!hit) continue;
         remove.run(rowid);
         removed.push(String(id ?? rowid));
-        for (const value of values.slice(0, collect.length)) if (text(value)) state.keys.add(value);
-        if (rule.id && text(id)) { state.keys.add(id); state.needles.push(id.toLowerCase()); }
+        for (const value of values.slice(0, collect.length)) if (text(value)) state.exact_keys.add(value);
+        if (rule.id && text(id)) { state.exact_keys.add(id); state.lowercase_needles.push(id.toLowerCase()); }
     }
     return removed;
 }
 
 function initial_state(selector: purge_selector): purge_state {
-    if (selector.kind === 'match') return { keys: new Set(), needles: [selector.text.toLowerCase()] };
-    return { keys: new Set([selector.kind === 'id' ? selector.id : selector.project_id]), needles: [] };
+    if (selector.kind === 'match') return { exact_keys: new Set(), lowercase_needles: [selector.text.toLowerCase()] };
+    return { exact_keys: new Set([selector.kind === 'id' ? selector.id : selector.project_id]), lowercase_needles: [] };
 }
 
 const busy = (error: unknown) => error instanceof Error && 'code' in error && String(error.code).startsWith('SQLITE_BUSY');

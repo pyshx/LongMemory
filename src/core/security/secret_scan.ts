@@ -117,8 +117,6 @@ export class SecretDetectedError extends Error {
     }
 }
 
-// Raw string leaves keep quotes and newlines that JSON would escape; the JSON keeps key and value adjacent.
-// Embedding vectors are numbers and never secrets; plans may carry bigint values JSON cannot encode.
 export const scannable_texts = (value: unknown): string[] => {
     const leaves: string[] = [];
     const json = JSON.stringify(value, (key, v: unknown) => {

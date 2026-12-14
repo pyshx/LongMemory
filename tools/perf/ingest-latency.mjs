@@ -1,7 +1,3 @@
-// Median latency of the longmemory_ingest MCP tool handler for a 2 KB note, called in-process through
-// the runtime the server uses on a fresh sqlite db, and, where the checkout has the secret scanner,
-// the scanner's own median time on the same notes.
-// usage: node tools/perf/ingest-latency.mjs <checkout with dist/> [ingests=500]
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';

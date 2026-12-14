@@ -1,6 +1,4 @@
 #!/bin/sh
-# usage: tools/perf/ingest-rounds.sh <trunk checkout> <head checkout> <out.jsonl> [rounds=5]
-# Runs ingest-latency.mjs on trunk and head in interleaved rounds, then applies the U2 perf rule.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 trunk=$1
@@ -26,7 +24,8 @@ for (const r of rows) console.log(`round ${r.round} ${r.side.padEnd(5)} ingest $
 const t = med(rows.filter((r) => r.side === "trunk").map((r) => r.ingest.median_ms));
 const h = med(rows.filter((r) => r.side === "head").map((r) => r.ingest.median_ms));
 const scan = med(rows.filter((r) => r.side === "head" && r.scan).map((r) => r.scan.median_ms));
-const allowed = Math.max(5, t * 0.2);
+const min_allowed_ms = 5, allowed_ratio = 0.2, scan_budget_ms = 2;
+const allowed = Math.max(min_allowed_ms, t * allowed_ratio);
 console.log(`ingest: trunk ${t.toFixed(3)} head ${h.toFixed(3)} delta ${(h - t).toFixed(3)} allowed ${allowed.toFixed(3)} ${h - t <= allowed ? "PASS" : "FAIL"}`);
-console.log(`scan: head median ${scan?.toFixed(3)} ms per 2 KB note ${scan < 2 ? "PASS" : "FAIL"}`);' "$out"
+console.log(`scan: head median ${scan?.toFixed(3)} ms per 2 KB note ${scan < scan_budget_ms ? "PASS" : "FAIL"}`);' "$out"
 cat "$out.load"

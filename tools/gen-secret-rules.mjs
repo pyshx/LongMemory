@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// Generates src/core/security/secret_rules.generated.ts from the vendored gitleaks rules file.
-// Usage: node tools/gen-secret-rules.mjs [--check]
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

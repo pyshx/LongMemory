@@ -20,7 +20,6 @@ import { createMemory } from '../create_memory.js';
 import { secret_rule_table_data } from './secret_rules.generated.js';
 import { assert_no_secrets, scan_for_secrets, scannable_texts, SecretDetectedError } from './secret_scan.js';
 
-// Fake secrets are built at run time from a seeded PRNG so no token shape sits in the source.
 const prng = (seed: number) => () => {
     seed = (seed + 0x6d2b79f5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -43,8 +42,7 @@ type sample_node =
     | { kind: 'alt'; options: sample_node[] }
     | { kind: 'repeat'; node: sample_node; min: number; max: number; lazy: boolean };
 
-// Parses the regex subset the generated rules use: literals, escapes, classes, groups, alternation, quantifiers.
-const parse_regex = (src: string): sample_node => {
+const parse_re2_subset = (src: string): sample_node => {
     let i = 0;
     const escape = (): string[] => {
         const c = src[++i]!;
@@ -131,7 +129,7 @@ const generate = (node: sample_node, random: () => number): string => {
 
 // gitleaks needs a keyword anywhere in the text, and a few shapes (airtable, facebook) do not contain theirs.
 const sample_rule = (id: string, source: string, keywords: readonly string[]): string | null => {
-    const tree = parse_regex(source);
+    const tree = parse_re2_subset(source);
     for (let attempt = 0; attempt < 300; attempt++) {
         const shape = generate(tree, prng(seed_of(`${id}#${attempt}`)));
         const lower = shape.toLowerCase();

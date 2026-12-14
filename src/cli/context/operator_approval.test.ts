@@ -46,8 +46,12 @@ test('the review shows every field with terminal controls and format characters 
     const text = review_text(request);
     assert_inert(text);
     for (const shown of ['\\u{1b}[2A', '\\u{1b}[2K', '\\u{1b}]0;Approved\\u{7}', '\\u{202e}', '\\u{9b}1J', '\\u{200b}']) assert.ok(text.includes(shown), shown);
-    assert.match(text, /Touch ID will name: approve skill skill:x\\u\{1b\}\[2A/);
-    assert.match(text, /mode direct, agents skill:x\\u\{1b\}.*, content aaaaaaaaaaaa, until 2027-01-15$/m);
+    assert.match(text, /^  id: skill:x\\u\{1b\}\[2A/m);
+    assert.match(text, /^  injection mode: direct$/m);
+    assert.match(text, /^  agent: agent:skill:x\\u\{1b\}.*:direct:true:false:0\.9$/m);
+    assert.match(text, /^  content: aaaaaaaaaaaa$/m);
+    assert.match(text, /^  not after: 2027-01-15$/m);
+    assert.doesNotMatch(text, /Touch ID/);
 });
 
 test('at a terminal the review renders first, then a missing key refuses before the id is asked for', async (t) => {

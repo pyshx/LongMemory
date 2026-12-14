@@ -76,13 +76,17 @@ export const days_flag = (context: cli_context): number | undefined => {
 
 const utc_day = (epoch: number): string => new Date(epoch).toISOString().slice(0, 10);
 
-export const touch_id_reason = (payload: approval_payload): string => {
-    const head = `${payload.op} ${payload.kind} ${inert_line(payload.id)} v${payload.version} in ${inert_line(payload.project)}`;
-    const content = `content ${payload.content_sha256.slice(0, 12)}`;
-    if (payload.op === 'revoke') return `${head}, ${content}`;
-    const agents = payload.agents.map((agent) => inert_line(agent.split(':').slice(1, -4).join(':'))).join(', ') || 'none';
-    return `${head}, mode ${payload.injection_mode ?? 'none'}, agents ${agents}, ${content}, until ${payload.not_after === null ? 'never' : utc_day(payload.not_after)}`;
-};
+const signed_fields = (payload: approval_payload): string[] => ([
+    ['op', payload.op],
+    ['kind', payload.kind],
+    ['id', payload.id],
+    ['version', String(payload.version)],
+    ['project', payload.project],
+    ['injection mode', payload.injection_mode ?? 'none'],
+    ...payload.agents.map((agent) => ['agent', agent] as const),
+    ['content', payload.content_sha256.slice(0, 12)],
+    ['not after', payload.not_after === null ? 'never' : utc_day(payload.not_after)],
+] satisfies Array<readonly [string, string]>).map(([label, value]) => `  ${label}: ${inert_line(value)}`);
 
 export const review_text = ({ payload, review }: approval_request): string => [
     inert_line(review.title),
@@ -92,9 +96,10 @@ export const review_text = ({ payload, review }: approval_request): string => [
     '',
     ...review.content.flatMap(([label, value]) => [`${inert_line(label)}:`, ...render_value(value, '  ')]),
     '',
+    'Signed fields:',
+    ...signed_fields(payload),
     'Signed payload:',
     `  ${inert_line(canonical_payload(payload))}`,
-    `Touch ID will name: ${touch_id_reason(payload)}`,
 ].join('\n');
 
 const ask = async (question: string): Promise<string> => {

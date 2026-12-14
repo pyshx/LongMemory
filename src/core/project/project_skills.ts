@@ -209,9 +209,8 @@ export const list_project_skills = async (
 export const get_project_skill = async (manager: project_memory, project_id: string, skill_id: string, now = Date.now()): Promise<project_skill | null> =>
     (await list_project_skills(manager, project_id, every_skill_status, now)).find((skill) => skill.skill_id === skill_id) ?? null;
 
-const last_approved_skill = async (manager: project_memory, project_id: string, skill_id: string): Promise<active_project_skill | null> => {
+const last_approved_skill = async (manager: project_memory, project_id: string, skill_id: string, now: number): Promise<active_project_skill | null> => {
     let found: active_project_skill | null = null;
-    const now = Date.now();
     for (const read of await stored_skills(manager, project_id)) {
         const { stored } = read;
         if (stored.skill_id !== skill_id || stored.stored_status !== 'active' || found && !newer(stored, found)) continue;
@@ -281,8 +280,8 @@ const next_version = (skill: project_skill, agent_ids: string[]): skill_version 
 const as_persisted = (planned: skill_version, status: project_skill_status, at: number): stored_skill =>
     parse_skill(JSON.parse(JSON.stringify({ ...skill_metadata(planned, status, null, null), project_id: planned.project_id, owner: planned.owner })) as Record<string, unknown>, '', at);
 
-const last_approved_content = (manager: project_memory, project_id: string, skill_id: string) => async () => {
-    const previous = await last_approved_skill(manager, project_id, skill_id);
+const last_approved_content = (manager: project_memory, project_id: string, skill_id: string, now: number) => async () => {
+    const previous = await last_approved_skill(manager, project_id, skill_id, now);
     return previous && { version: previous.version, content: review_content(previous) };
 };
 
@@ -291,7 +290,7 @@ export const plan_skill_change = async (
 ): Promise<approval_plan<active_project_skill>> => {
     checked_object_id(change.skill_id, 'skill');
     const not_after = approval_not_after(at, days);
-    const prior = await get_project_skill(manager, project_id, change.skill_id);
+    const prior = await get_project_skill(manager, project_id, change.skill_id, at);
     if (!prior || prior.status === 'archived') throw new Error(`skill ${change.skill_id} was not found in project ${project_id}`);
     if (change.op === 'bind' && prior.status !== 'active') throw new Error(`active skill ${change.skill_id} was not found in project ${project_id}`);
     const planned = next_version(prior, change.op === 'bind' ? unique(change.agent_ids) : prior.agent_ids);
@@ -303,8 +302,8 @@ export const plan_skill_change = async (
         content: review_content(persisted),
         prior_node_id: prior.node_id,
         approved_prior: prior.status === 'active' ? prior : null,
-        last_approved: last_approved_content(manager, project_id, change.skill_id),
-        latest_node_id: async () => (await get_project_skill(manager, project_id, change.skill_id))?.node_id ?? null,
+        last_approved: last_approved_content(manager, project_id, change.skill_id, at),
+        latest_node_id: async () => (await get_project_skill(manager, project_id, change.skill_id, at))?.node_id ?? null,
         write: async (signature) => {
             const written = await write_skill(manager, planned, 'active', signature, not_after, {
                 at, source_type: 'operator_approval', source_id: signature.key_id, text: skill_event_text(planned.name, planned.description, planned.instructions),
@@ -318,7 +317,7 @@ export const plan_skill_change = async (
 export const plan_skill_revoke = async (
     manager: project_memory, project_id: string, change: skill_revoke_change, { at = Date.now() }: revoke_options = {},
 ): Promise<approval_plan<project_skill>> => {
-    const prior = await get_project_skill(manager, project_id, change.skill_id);
+    const prior = await get_project_skill(manager, project_id, change.skill_id, at);
     if (!prior || prior.status === 'archived') throw new Error(`skill ${change.skill_id} was not found in project ${project_id}`);
     const planned = next_version(prior, []);
     const persisted = as_persisted(planned, 'archived', at);
@@ -329,8 +328,8 @@ export const plan_skill_revoke = async (
         content: review_content(persisted),
         prior_node_id: prior.node_id,
         approved_prior: null,
-        last_approved: last_approved_content(manager, project_id, change.skill_id),
-        latest_node_id: async () => (await get_project_skill(manager, project_id, change.skill_id))?.node_id ?? null,
+        last_approved: last_approved_content(manager, project_id, change.skill_id, at),
+        latest_node_id: async () => (await get_project_skill(manager, project_id, change.skill_id, at))?.node_id ?? null,
         write: async (signature) => {
             const written = await write_skill(manager, planned, 'archived', signature, null, {
                 at, source_type: 'operator_approval', source_id: signature.key_id, text: `${planned.name}\n\nArchived skill: ${planned.description}`,

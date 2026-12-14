@@ -324,9 +324,8 @@ export async function list_memory_assets(
 export const get_memory_asset = async (manager: project_memory, project_id: string, asset_id: string, now = Date.now()): Promise<memory_asset | null> =>
     (await list_memory_assets(manager, project_id, true, undefined, now)).find((asset) => asset.asset_id === asset_id) ?? null;
 
-const last_approved_asset = async (manager: project_memory, project_id: string, asset_id: string): Promise<approved_memory_asset | null> => {
+const last_approved_asset = async (manager: project_memory, project_id: string, asset_id: string, now: number): Promise<approved_memory_asset | null> => {
     let found: approved_memory_asset | null = null;
-    const now = Date.now();
     for (const stored of await stored_assets(manager, project_id)) {
         if (stored.asset_id !== asset_id || stored.stored_status !== 'approved' || found && !newer(stored, found)) continue;
         const asset = trust_asset(stored, manager, now);
@@ -348,8 +347,8 @@ const next_asset_version = async (
     if (!name || !description || !owner_id || !content_ref) throw new Error('asset name, description, owner_id, and content_ref are required');
     const asset_id = input.asset_id?.trim() || `asset:${type}:${hash_canonical([project_id, type, name, content_ref]).slice(0, 24)}`;
     const skill_id = asset_id.startsWith(skill_asset_prefix) ? asset_id.slice(skill_asset_prefix.length) : null;
-    if (skill_id && await get_project_skill(manager, project_id, skill_id)) throw new Error(`asset ${asset_id} follows skill ${skill_id}; change the skill instead`);
-    const prior = await get_memory_asset(manager, project_id, asset_id);
+    if (skill_id && await get_project_skill(manager, project_id, skill_id, at)) throw new Error(`asset ${asset_id} follows skill ${skill_id}; change the skill instead`);
+    const prior = await get_memory_asset(manager, project_id, asset_id, at);
     if (!prior) checked_object_id(asset_id, 'asset');
     if (prior && access) {
         const decision = decide_memory_asset_access(prior, access, 'manage');
@@ -432,8 +431,8 @@ const as_persisted = (next: asset_version, status: memory_asset_status, at: numb
     return body;
 };
 
-const last_approved_content = (manager: project_memory, project_id: string, asset_id: string) => async () => {
-    const previous = await last_approved_asset(manager, project_id, asset_id);
+const last_approved_content = (manager: project_memory, project_id: string, asset_id: string, now: number) => async () => {
+    const previous = await last_approved_asset(manager, project_id, asset_id, now);
     return previous && { version: previous.version, content: review_content(previous) };
 };
 
@@ -444,7 +443,7 @@ export const plan_asset_change = async (
     let input: asset_approval_input;
     if (change.op === 'register') input = change.input;
     else {
-        const asset = await get_memory_asset(manager, project_id, change.asset_id);
+        const asset = await get_memory_asset(manager, project_id, change.asset_id, at);
         if (!asset) throw new Error(`asset ${change.asset_id} was not found in project ${project_id}`);
         input = governed_input(asset, { ...change.patch, at });
     }
@@ -459,8 +458,8 @@ export const plan_asset_change = async (
         content: review_content(body),
         prior_node_id: prior?.node_id ?? null,
         approved_prior: prior?.status === 'approved' ? prior : null,
-        last_approved: last_approved_content(manager, project_id, next.asset_id),
-        latest_node_id: async () => (await get_memory_asset(manager, project_id, next.asset_id))?.node_id ?? null,
+        last_approved: last_approved_content(manager, project_id, next.asset_id, at),
+        latest_node_id: async () => (await get_memory_asset(manager, project_id, next.asset_id, at))?.node_id ?? null,
         write: async (signature) => {
             const written = await write_asset(manager, next, 'approved', signature, not_after, at);
             return written.status === 'approved' ? written : null;
@@ -473,7 +472,7 @@ export const plan_asset_revoke = async (
     manager: project_memory, project_id: string, change: asset_revoke_change, { at = Date.now() }: revoke_options = {},
 ): Promise<approval_plan<memory_asset>> => {
     if (change.asset_id.startsWith(skill_asset_prefix)) throw new Error(`asset ${change.asset_id} follows a skill; archive the skill instead`);
-    const prior = await get_memory_asset(manager, project_id, change.asset_id);
+    const prior = await get_memory_asset(manager, project_id, change.asset_id, at);
     if (!prior || prior.status === 'archived') throw new Error(`asset ${change.asset_id} was not found in project ${project_id}`);
     const { next } = await next_asset_version(manager, project_id, governed_input(prior, { at }), undefined, at);
     const body = as_persisted(next, 'archived', at);
@@ -484,8 +483,8 @@ export const plan_asset_revoke = async (
         content: review_content(body),
         prior_node_id: prior.node_id,
         approved_prior: null,
-        last_approved: last_approved_content(manager, project_id, change.asset_id),
-        latest_node_id: async () => (await get_memory_asset(manager, project_id, change.asset_id))?.node_id ?? null,
+        last_approved: last_approved_content(manager, project_id, change.asset_id, at),
+        latest_node_id: async () => (await get_memory_asset(manager, project_id, change.asset_id, at))?.node_id ?? null,
         write: async (signature) => {
             const written = await write_asset(manager, next, 'archived', signature, null, at);
             return written.status === 'archived' ? written : null;

@@ -270,3 +270,24 @@ test('approving unchanged content again renews its expiry, and an approval that 
     const shorter = await approve(manager, operator, { days: 1 });
     assert.equal(shorter.unchanged, true);
 });
+
+test('a change planned at a past time judges the prior approval at that time, not at the wall clock', async (t) => {
+    const { operator, open } = lane(t);
+    const manager = await open();
+    await manager.createProject(config);
+    await manager.createSkill('release', release_skill);
+    const signed_at = month_ago();
+    const later = signed_at + day / 2;
+    const first = await approve(manager, operator, { at: signed_at, days: 14 });
+    assert.equal((await manager.getSkill('release', release_skill.skill_id))?.status, 'proposed', 'the approval has expired by now');
+    const again = await approve(manager, operator, { at: later, days: 14 });
+    assert.equal(again.unchanged, true);
+    assert.equal(again.skill.version, first.skill.version);
+    const bound = await manager.approveChange('release', { kind: 'skill', op: 'bind', skill_id: release_skill.skill_id, agent_ids: ['codex'] }, operator.signer, { at: later, days: 14 });
+    assert.equal(bound.skill.agent_ids.join(), 'codex');
+
+    const { asset } = await manager.approveChange('release', { kind: 'asset', op: 'register', input: wiki }, operator.signer, { at: signed_at, days: 14 });
+    const governed = await manager.approveChange('release', { kind: 'asset', op: 'govern', asset_id: wiki.asset_id, patch: {} }, operator.signer, { at: later, days: 14 });
+    assert.equal(governed.unchanged, true);
+    assert.equal(governed.asset.version, asset.version);
+});

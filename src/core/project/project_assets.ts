@@ -134,7 +134,7 @@ const targets: memory_asset_target[] = ['agent', 'task', 'framework'];
 const transitions: Record<memory_asset_status, ReadonlySet<memory_asset_status>> = {
     draft: new Set(['draft', 'candidate', 'approved', 'archived', 'failed']),
     candidate: new Set(['draft', 'candidate', 'approved', 'archived', 'failed']),
-    approved: new Set(['approved', 'deprecated', 'archived', 'failed']),
+    approved: new Set(['approved', 'candidate', 'deprecated', 'archived', 'failed']),
     deprecated: new Set(['approved', 'deprecated', 'archived']),
     archived: new Set(['archived']),
     failed: new Set(['draft', 'candidate', 'failed', 'archived']),

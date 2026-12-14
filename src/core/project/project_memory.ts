@@ -29,8 +29,8 @@ import { collect_project_contradictions, recall_project_memory, type project_rec
 import { project_state, type project_event, type project_source_link } from './project_state.js';
 import { get_project_tasks, type project_task } from './project_tasks.js';
 import {
-    archive_project_skill, bind_project_skill, create_project_skill, get_project_skill, list_project_skills, match_project_skills,
-    type project_skill, type project_skill_input, type project_skill_match,
+    approve_project_skill, archive_project_skill, bind_project_skill, create_project_skill, get_project_skill, list_project_skills, match_project_skills,
+    type project_skill, type project_skill_input, type project_skill_match, type project_skill_status,
 } from './project_skills.js';
 import {
     code_callers, code_callees, code_impact, code_symbols_from_nodes, search_code_symbols,
@@ -361,9 +361,9 @@ export class project_memory {
         return get_project_skill(this, project_id, skill_id);
     }
 
-    listSkills(project_id: string, include_archived = false): Promise<project_skill[]> {
+    listSkills(project_id: string, statuses?: ReadonlySet<project_skill_status>): Promise<project_skill[]> {
         this.state(project_id);
-        return list_project_skills(this, project_id, include_archived);
+        return list_project_skills(this, project_id, statuses);
     }
 
     matchSkills(project_id: string, query: string, agent_id?: string, limit = 5): Promise<project_skill_match[]> {
@@ -374,6 +374,11 @@ export class project_memory {
     bindSkill(project_id: string, skill_id: string, agent_ids: string[], at?: number): Promise<project_skill> {
         this.state(project_id);
         return this.serialized(() => bind_project_skill(this, project_id, skill_id, agent_ids, at));
+    }
+
+    approveSkill(project_id: string, skill_id: string, version: number, at?: number): Promise<project_skill> {
+        this.state(project_id);
+        return this.serialized(() => approve_project_skill(this, project_id, skill_id, version, at));
     }
 
     archiveSkill(project_id: string, skill_id: string, at?: number): Promise<project_skill> {
@@ -693,7 +698,7 @@ export const getProjectDecisions = (manager: project_memory, project_id: string)
 export const getProjectTasks = (manager: project_memory, project_id: string) => manager.getProjectTasks(project_id);
 export const createProjectSkill = (manager: project_memory, project_id: string, input: project_skill_input) => manager.createSkill(project_id, input);
 export const getProjectSkill = (manager: project_memory, project_id: string, skill_id: string) => manager.getSkill(project_id, skill_id);
-export const listProjectSkills = (manager: project_memory, project_id: string, include_archived?: boolean) => manager.listSkills(project_id, include_archived);
+export const listProjectSkills = (manager: project_memory, project_id: string, statuses?: ReadonlySet<project_skill_status>) => manager.listSkills(project_id, statuses);
 export const matchProjectSkills = (manager: project_memory, project_id: string, query: string, agent_id?: string, limit?: number) => manager.matchSkills(project_id, query, agent_id, limit);
 export const bindProjectSkill = (manager: project_memory, project_id: string, skill_id: string, agent_ids: string[], at?: number) => manager.bindSkill(project_id, skill_id, agent_ids, at);
 export const archiveProjectSkill = (manager: project_memory, project_id: string, skill_id: string, at?: number) => manager.archiveSkill(project_id, skill_id, at);

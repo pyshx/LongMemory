@@ -814,7 +814,7 @@ const derived_reads = async (manager: project_memory) => ({
     summary: kept_summary(manager),
     decisions: await manager.getProjectDecisions('release'),
     tasks: await manager.getProjectTasks('release'),
-    skills: await manager.listSkills('release', true),
+    skills: await manager.listSkills('release', new Set(['proposed', 'active', 'archived'])),
     matches: await manager.matchSkills('release', 'release checklist', 'builder'),
     assets: await manager.listAssets('release', true),
     loadout: await manager.resolveAssetLoadout('release', { query: 'release checklist', agent_id: 'builder', include_unbound: true, now: 1_790_000_000_000 }),
@@ -837,7 +837,8 @@ test('after skill and asset writes, failed embeddings included, every read of th
     await manager.ingestProjectEvent('release', { kind: 'task', text: 'Write the release notes', topic: 'notes', status: 'open' });
 
     const skill = await manager.createSkill('release', { ...release_skill, agent_ids: ['builder'] });
-    await manager.createSkill('release', { ...release_skill, instructions: ['Tag the build.', 'Publish the notes.'] });
+    const revised = await manager.createSkill('release', { ...release_skill, instructions: ['Tag the build.', 'Publish the notes.'] });
+    await manager.approveSkill('release', revised.skill_id, revised.version);
     await manager.bindSkill('release', skill.skill_id, ['builder', 'reviewer']);
     const hotfix = await manager.createSkill('release', { name: 'Hotfix', description: 'Patch a release.', instructions: ['Branch from the tag.'], triggers: ['hotfix'] });
     await manager.archiveSkill('release', hotfix.skill_id);

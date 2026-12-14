@@ -300,10 +300,8 @@ export class project_memory {
                     const { type, description } = asset;
                     const asset_id = `asset:${type}:${connector_id}`;
                     const prior = await this.getAsset(project_id, asset_id);
-                    // An unsigned write cannot keep an approval, so a sync leaves an approved asset as the
-                    // operator signed it. The asset takes its time in this turn, as every write does, not
-                    // the import's completion time, which earlier writes in the queue may have passed.
-                    if (prior?.status !== 'approved') await this.registerAsset(project_id, {
+                    const keep_signed = prior?.status === 'approved';
+                    if (!keep_signed) await this.registerAsset(project_id, {
                         asset_id, type, name: link.label, description,
                         owner_id: 'project', source_type: link.source_type, source_ref: effective.current_ref ?? connector_id,
                         content_ref: `longmemory://project/${encodeURIComponent(project_id)}/asset/${encodeURIComponent(asset_id)}`,

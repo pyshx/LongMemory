@@ -31,7 +31,6 @@ const system_stat: key_stat = { file: (fd) => facts(fstatSync(fd)), directory: (
 const closed_to_others = (entry: file_facts): boolean => (entry.mode & 0o022) === 0;
 const safe_directory = (entry: file_facts): boolean => entry.is_directory && entry.uid === 0 && closed_to_others(entry);
 
-// Whoever can write any directory above the key can rename it away and put another key in its place.
 const ancestors = (path: string): string[] => {
     const found: string[] = [];
     for (let directory = dirname(path); ; directory = dirname(directory)) {

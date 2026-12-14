@@ -28,6 +28,7 @@ import { register_assets_resources } from './assets.js';
 import { register_conflicts_resource } from './conflicts.js';
 import { register_project_summary_resource } from './project_summary.js';
 import { register_agent_manifest_resource } from './agent_manifest.js';
+import { parse_enveloped_json } from '../../core/security/envelope.js';
 
 type captured = { name: string; handler: (uri: URL, values: Record<string, string | string[]>) => Promise<{ contents: Array<{ text: string }> }> };
 
@@ -63,7 +64,7 @@ const fixture = () => {
     };
 };
 
-const parse = (result: { contents: Array<{ text: string }> }): any => JSON.parse(result.contents[0].text);
+const parse = (result: { contents: Array<{ text: string }> }): any => parse_enveloped_json(result.contents[0].text);
 
 test('every project resource reports project_missing without creating worlds', async () => {
     const f = fixture();

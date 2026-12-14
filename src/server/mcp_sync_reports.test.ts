@@ -26,6 +26,7 @@ import type { SourceDocument } from '../core/connectors/source_document.js';
 import { project_state } from '../core/project/project_state.js';
 import { create_long_memory_app } from './app.js';
 import type { server_config } from './config.js';
+import { parse_enveloped_json } from '../core/security/envelope.js';
 
 const api_key = 'test-key';
 
@@ -101,7 +102,7 @@ const assert_syncs_keep_latest_report = async (t: TestContext, config: server_co
         const reply = JSON.parse(line ? line.slice('data: '.length) : text) as { result?: { isError?: boolean; content?: Array<{ text?: string }> } };
         const content = reply.result?.content?.[0]?.text ?? '';
         assert.notEqual(reply.result?.isError, true, `${name} failed: ${content}`);
-        return JSON.parse(content) as unknown;
+        return parse_enveloped_json(content) as unknown;
     };
     try {
         // A project write first, so every project state the server builds records an event.

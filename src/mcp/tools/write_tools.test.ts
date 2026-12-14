@@ -25,6 +25,7 @@ import { register_recall_tool } from './recall.js';
 import { register_remember_decision_tool } from './remember_decision.js';
 import { register_update_task_state_tool } from './update_task_state.js';
 import { register_manage_skill_tool } from './manage_skill.js';
+import { parse_enveloped_json } from '../../core/security/envelope.js';
 
 type captured = { name: string; handler: (input: Record<string, unknown>) => Promise<{ content: Array<{ text: string }> }> };
 
@@ -65,7 +66,7 @@ const fixture = () => {
     };
 };
 
-const parse = (result: { content: Array<{ text: string }> }): any => JSON.parse(result.content[0].text);
+const parse = (result: { content: Array<{ text: string }> }): any => parse_enveloped_json(result.content[0].text);
 
 test('a viewer cannot write to a read-only space and no rows are written', async () => {
     const f = fixture();

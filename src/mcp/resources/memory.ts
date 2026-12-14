@@ -22,7 +22,7 @@ import { json_resource, variable } from './common.js';
 
 export function register_memory_resource(server: mcp_server_sdk, runtime: mcp_runtime): void {
     server.registerResource('longmemory-memory', new resource_template('longmemory://memory/{node_id}', { list: undefined }), {
-        description: 'A permission-scoped memory with provenance and graph explanation', mimeType: 'application/json',
+        description: 'A permission-scoped memory with provenance and graph explanation', mimeType: 'text/plain',
     }, async (uri, values) => {
         const parsed = memory_resource_schema.parse({ node_id: variable(values, 'node_id') });
         const explanation = await runtime.memory.explain(parsed.node_id);

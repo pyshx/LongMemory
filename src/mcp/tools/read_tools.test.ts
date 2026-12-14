@@ -30,6 +30,7 @@ import { register_match_skills_tool } from './match_skills.js';
 import { register_asset_catalog_tool } from './asset_catalog.js';
 import { register_code_graph_tool } from './code_graph.js';
 import { register_report_conflicts_tool } from './report_conflicts.js';
+import { parse_enveloped_json } from '../../core/security/envelope.js';
 
 type captured = { name: string; handler: (input: Record<string, unknown>) => Promise<{ content: Array<{ text: string }> }> };
 
@@ -71,7 +72,7 @@ const fixture = () => {
     };
 };
 
-const parse = (result: { content: Array<{ text: string }> }): any => JSON.parse(result.content[0].text);
+const parse = (result: { content: Array<{ text: string }> }): any => parse_enveloped_json(result.content[0].text);
 
 test('recall with space all tags each space and reports missing projects', async () => {
     const f = fixture();
@@ -409,7 +410,7 @@ test('recall trace lists only the candidates its context includes, so the reply 
         stored = store_size;
         for (const mode of ['strict', 'associative']) {
             const text = (await recall({ query: 'deploy checklist release artifact', mode, token_budget: 128 })).content[0].text;
-            const result = JSON.parse(text);
+            const result = parse_enveloped_json<any>(text);
             const context_ids = result.context.items.map((node: { id: string }) => node.id).sort();
             const trace_ids = result.trace.candidates.map((candidate: { id: string }) => candidate.id).sort();
             assert.deepEqual(trace_ids, context_ids, `${mode} trace over ${store_size} memories must list only the context's candidates`);
@@ -438,7 +439,7 @@ test('historical recall returns a timeline bounded by the budget, as ids and sma
         await ingest_steps(stored, store_size);
         stored = store_size;
         const text = (await recall({ query: 'deploy checklist release artifact', mode: 'historical', token_budget: 128 })).content[0].text;
-        const result = JSON.parse(text);
+        const result = parse_enveloped_json<any>(text);
         reply_sizes.push(text.length);
         const context_ids = result.context.items.map((node: { id: string }) => node.id).sort();
         assert.ok(context_ids.length > 0 && context_ids.length < store_size, `a 128-token budget should fit a few of ${store_size} memories, not ${context_ids.length}`);

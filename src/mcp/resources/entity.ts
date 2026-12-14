@@ -22,7 +22,7 @@ import { json_resource, variable } from './common.js';
 
 export function register_entity_resource(server: mcp_server_sdk, runtime: mcp_runtime): void {
     server.registerResource('longmemory-entity', new resource_template('longmemory://entity/{entity_id}', { list: undefined }), {
-        description: 'A permission-scoped resolved entity', mimeType: 'application/json',
+        description: 'A permission-scoped resolved entity', mimeType: 'text/plain',
     }, async (uri, values) => {
         const parsed = entity_resource_schema.parse({ entity_id: variable(values, 'entity_id') });
         const entity = await runtime.memory.getEntity(parsed.entity_id);

@@ -22,7 +22,7 @@ import { json_resource, missing_project_resource, variable } from './common.js';
 
 export function register_agent_manifest_resource(server: mcp_server_sdk, runtime: mcp_runtime): void {
     server.registerResource('longmemory-agent-memory-manifest', new resource_template('longmemory://project/{project_id}/agent/{agent_id}/manifest', { list: undefined }), {
-        description: 'Authenticated, framework-portable LongMemory asset manifest for one agent', mimeType: 'application/json',
+        description: 'Authenticated, framework-portable LongMemory asset manifest for one agent', mimeType: 'text/plain',
     }, async (uri, values) => {
         const parsed = project_resource_schema.parse({ project_id: variable(values, 'project_id') });
         const project_id = resolve_project(runtime.access, parsed.project_id)!;

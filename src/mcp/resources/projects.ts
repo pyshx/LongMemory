@@ -19,6 +19,6 @@ import { json_resource } from './common.js';
 
 export function register_projects_resource(server: mcp_server_sdk, runtime: mcp_runtime): void {
     server.registerResource('longmemory-projects', 'longmemory://projects', {
-        description: 'Projects visible to the configured MCP scope', mimeType: 'application/json',
+        description: 'Projects visible to the configured MCP scope', mimeType: 'text/plain',
     }, async (uri) => json_resource(uri, await runtime.list_projects()));
 }

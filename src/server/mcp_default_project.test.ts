@@ -23,6 +23,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { create_long_memory_app } from './app.js';
 import { load_server_config, type server_config } from './config.js';
+import { parse_enveloped_json } from '../core/security/envelope.js';
 
 const api_key = 'test-key';
 
@@ -62,7 +63,7 @@ const start = async (overrides: Partial<server_config> = {}) => {
         const content = Array.isArray(result.content) ? result.content : [];
         const text = content.find((item): item is { type: 'text'; text: string } => item.type === 'text');
         assert.ok(text, `${name} must return text content`);
-        return result.isError === true ? { error: text.text } : { body: JSON.parse(text.text) };
+        return result.isError === true ? { error: text.text } : { body: parse_enveloped_json<any>(text.text) };
     };
     // A REST call that must succeed; T is the part of the reply's data the test reads.
     const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {

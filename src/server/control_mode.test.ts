@@ -22,6 +22,7 @@ import test from 'node:test';
 import { control_db } from '../control/control_db.js';
 import { create_long_memory_app, type long_memory_app } from './app.js';
 import type { server_config } from './config.js';
+import { parse_enveloped_json } from '../core/security/envelope.js';
 
 type tokens = { alice: string; bob: string; viewer: string; revoked: string };
 
@@ -337,7 +338,7 @@ test('/mcp resolves the same token identity', async () => {
     const payload = sse_json(await response.text());
     assert.equal(payload.error, undefined);
     const text = payload.result.content[0].text;
-    const view = JSON.parse(text);
+    const view = parse_enveloped_json<any>(text);
     assert.equal(view.user_id, 'alice');
     assert.equal(view.auth_mode, 'token');
     await f.close();
@@ -353,7 +354,7 @@ const mcp_tool = async (base: string, token: string, name: string, args: Record<
     const payload = sse_json(await response.text());
     assert.equal(payload.error, undefined);
     assert.notEqual(payload.result.isError, true, `${name} failed: ${payload.result.content?.[0]?.text}`);
-    return JSON.parse(payload.result.content[0].text);
+    return parse_enveloped_json<any>(payload.result.content[0].text);
 };
 
 const recall_query = { text: 'When does the staging deploy window open?', mode: 'associative', token_budget: 1024 };

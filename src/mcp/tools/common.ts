@@ -14,6 +14,7 @@
 
 
 import type { CallToolResult as call_tool_result } from '@modelcontextprotocol/sdk/types.js';
+import { envelope_json } from '../../core/security/envelope.js';
 import type { mcp_runtime } from '../runtime.js';
 import { assert_tool_allowed } from '../security/permissions.js';
 import type { mcp_tool_name } from '../security/tool_allowlist.js';
@@ -33,7 +34,7 @@ export const includes_vectors = (input: Record<string, unknown>): boolean =>
     typeof input.include_vectors === 'boolean' ? input.include_vectors : include_vectors_by_default();
 
 export const json_tool_result = (value: unknown, include_vectors: boolean): call_tool_result => {
-    const text = JSON.stringify(value, include_vectors ? undefined : strip_vectors_replacer);
+    const text = envelope_json(value, include_vectors ? undefined : strip_vectors_replacer);
     // No tool declares an outputSchema, so structuredContent would only ever be an
     // unvalidated duplicate of content[].text; omit it rather than double every response.
     return { content: [{ type: 'text', text }] };

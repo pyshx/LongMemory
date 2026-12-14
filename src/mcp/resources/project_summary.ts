@@ -21,7 +21,7 @@ import { json_resource, missing_project_resource, variable } from './common.js';
 
 export function register_project_summary_resource(server: mcp_server_sdk, runtime: mcp_runtime): void {
     server.registerResource('longmemory-project-summary', new resource_template('longmemory://project/{project_id}/summary', { list: undefined }), {
-        description: 'Current project summary and high-level state', mimeType: 'application/json',
+        description: 'Current project summary and high-level state', mimeType: 'text/plain',
     }, async (uri, values) => {
         const parsed = project_resource_schema.parse({ project_id: variable(values, 'project_id') });
         const project_id = resolve_project(runtime.access, parsed.project_id)!;

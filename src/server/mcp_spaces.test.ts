@@ -24,6 +24,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { control_db } from '../control/control_db.js';
 import { create_long_memory_app, type long_memory_app } from './app.js';
 import type { server_config } from './config.js';
+import { parse_enveloped_json } from '../core/security/envelope.js';
 
 type tokens = { alice: string; bob_live: string };
 
@@ -99,7 +100,7 @@ const body = (result: Awaited<ReturnType<Client['callTool']>>) => {
     const content = Array.isArray(result.content) ? result.content : [];
     const text = content.find((item): item is { type: 'text'; text: string } => item.type === 'text');
     assert.ok(text, 'tool result must contain text content');
-    return JSON.parse(text.text);
+    return parse_enveloped_json<any>(text.text);
 };
 
 test('MCP clients resolve token identities and scope every operation to spaces', async () => {

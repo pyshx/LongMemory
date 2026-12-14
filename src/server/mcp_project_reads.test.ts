@@ -26,6 +26,7 @@ import type { SourceDocument } from '../core/connectors/source_document.js';
 import type { long_memory } from '../core/create_memory.js';
 import { create_long_memory_app, type long_memory_app } from './app.js';
 import type { server_config } from './config.js';
+import { parse_enveloped_json } from '../core/security/envelope.js';
 
 const api_key = 'test-key';
 
@@ -94,7 +95,7 @@ const start = async ({ config, auth, store }: mode) => {
         tool: async (name: string, args: Record<string, unknown>): Promise<unknown> => {
             const result = await rpc('tools/call', { name, arguments: args });
             assert.notEqual(result?.isError, true, `${name} failed: ${result?.content?.[0]?.text}`);
-            return JSON.parse(result?.content?.[0]?.text ?? '');
+            return parse_enveloped_json(result?.content?.[0]?.text ?? '');
         },
         // Calls a tool that must fail and returns its error text.
         failing_tool: async (name: string, args: Record<string, unknown>): Promise<string> => {
@@ -102,7 +103,7 @@ const start = async ({ config, auth, store }: mode) => {
             assert.equal(result?.isError, true, `${name} must fail`);
             return result?.content?.[0]?.text ?? '';
         },
-        resource: async (uri: string): Promise<unknown> => JSON.parse((await rpc('resources/read', { uri }))?.contents?.[0]?.text ?? ''),
+        resource: async (uri: string): Promise<unknown> => parse_enveloped_json((await rpc('resources/read', { uri }))?.contents?.[0]?.text ?? ''),
         store: () => store(app),
         stop: async () => {
             await new Promise<void>((resolve) => server.close(() => resolve()));

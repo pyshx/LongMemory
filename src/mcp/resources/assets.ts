@@ -26,7 +26,7 @@ const access = (runtime: mcp_runtime) => ({
 
 export function register_assets_resources(server: mcp_server_sdk, runtime: mcp_runtime): void {
     server.registerResource('longmemory-project-assets', new resource_template('longmemory://project/{project_id}/assets', { list: undefined }), {
-        description: 'Governed memory assets visible to this MCP identity', mimeType: 'application/json',
+        description: 'Governed memory assets visible to this MCP identity', mimeType: 'text/plain',
     }, async (uri, values) => {
         const parsed = project_resource_schema.parse({ project_id: variable(values, 'project_id') });
         const project_id = resolve_project(runtime.access, parsed.project_id)!;
@@ -37,7 +37,7 @@ export function register_assets_resources(server: mcp_server_sdk, runtime: mcp_r
         return json_resource(uri, { project_id, assets, space: runtime.space.id, space_label: runtime.space.label });
     });
     server.registerResource('longmemory-project-asset', new resource_template('longmemory://project/{project_id}/asset/{asset_id}', { list: undefined }), {
-        description: 'One governed memory asset with policy and binding metadata', mimeType: 'application/json',
+        description: 'One governed memory asset with policy and binding metadata', mimeType: 'text/plain',
     }, async (uri, values) => {
         const parsed = project_resource_schema.parse({ project_id: variable(values, 'project_id') });
         const project_id = resolve_project(runtime.access, parsed.project_id)!;

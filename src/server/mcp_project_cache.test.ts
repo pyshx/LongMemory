@@ -23,6 +23,7 @@ import { control_db } from '../control/control_db.js';
 import { project_memory } from '../core/project/project_memory.js';
 import { create_long_memory_app } from './app.js';
 import type { server_config } from './config.js';
+import { parse_enveloped_json } from '../core/security/envelope.js';
 
 const config_for = (directory: string): server_config => ({
     host: '127.0.0.1',
@@ -107,7 +108,7 @@ const tool = async (base: string, token: string, name: string, args: Record<stri
     assert.equal(reply.error, undefined, `${name} failed: ${reply.error?.message}`);
     const text = reply.result?.content?.[0]?.text ?? '';
     assert.notEqual(reply.result?.isError, true, `${name} failed: ${text}`);
-    return JSON.parse(text) as tool_reply;
+    return parse_enveloped_json(text) as tool_reply;
 };
 
 type decisions_reply = { project_missing?: boolean; decisions: Array<{ memory_id: string; decision: string }> };
@@ -117,7 +118,7 @@ const decisions = async (base: string, token: string, project_id: string, space?
     const { status, reply } = await rpc(base, token, 'resources/read', { uri: `longmemory://project/${project_id}/decisions` }, space);
     assert.equal(status, 200, `the decisions resource returned HTTP ${status}`);
     assert.equal(reply.error, undefined, `the decisions resource failed: ${reply.error?.message}`);
-    return JSON.parse(reply.result?.contents?.[0]?.text ?? '') as decisions_reply;
+    return parse_enveloped_json(reply.result?.contents?.[0]?.text ?? '') as decisions_reply;
 };
 
 const decide = (base: string, token: string, project_id: string, decision: string, space?: string) =>

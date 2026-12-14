@@ -14,9 +14,10 @@
 
 
 import type { ReadResourceResult as read_resource_result } from '@modelcontextprotocol/sdk/types.js';
+import { envelope_json } from '../../core/security/envelope.js';
 
 export const json_resource = (uri: URL | string, value: unknown): read_resource_result => ({
-    contents: [{ uri: String(uri), mimeType: 'application/json', text: JSON.stringify(value) }],
+    contents: [{ uri: String(uri), mimeType: 'text/plain', text: envelope_json(value) }],
 });
 
 // A resource read must never create a project hierarchy. Every project-scoped resource returns

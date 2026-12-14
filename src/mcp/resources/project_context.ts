@@ -21,7 +21,7 @@ import { json_resource, missing_project_resource, variable } from './common.js';
 
 export function register_project_context_resource(server: mcp_server_sdk, runtime: mcp_runtime): void {
     server.registerResource('longmemory-project-current-context', new resource_template('longmemory://project/{project_id}/current-context', { list: undefined }), {
-        description: 'Token-budgeted current project context', mimeType: 'application/json',
+        description: 'Token-budgeted current project context', mimeType: 'text/plain',
     }, async (uri, values) => {
         const parsed = project_resource_schema.parse({ project_id: variable(values, 'project_id') });
         const project_id = resolve_project(runtime.access, parsed.project_id)!;

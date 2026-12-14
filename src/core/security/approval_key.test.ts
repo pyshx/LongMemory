@@ -17,7 +17,7 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { key_problem_text, read_installed_key, type file_facts, type key_stat } from './approval_key.js';
 import { software_key } from './software_key.test.js';
@@ -53,6 +53,25 @@ test('a key file not owned by root, or writable by group or world, or in an unsa
     assert.equal(read_installed_key(path, stat_as({}, { uid: 501 })), 'unsafe_directory');
     assert.equal(read_installed_key(path, stat_as({}, { mode: 0o40777 })), 'unsafe_directory');
     assert.equal(read_installed_key(path), 'not_root_owned', 'the real owner of a test file is not root');
+});
+
+test('the key is refused when any directory above it, up to the root, is unsafe', (t) => {
+    const path = join(key_dir(t), 'approval.pub');
+    writeFileSync(path, software_key().pem);
+    const seen: string[] = [];
+    const with_ancestor = (unsafe: string, facts: Partial<file_facts>): key_stat => ({
+        ...stat_as(),
+        directory: (directory) => { seen.push(directory); return { ...root_directory, ...(directory === unsafe ? facts : {}) }; },
+    });
+    assert.ok(typeof read_installed_key(path, with_ancestor('', {})) !== 'string');
+    assert.deepEqual(seen.at(-1), '/', 'the walk reaches the root');
+    assert.equal(seen.length, path.split('/').length - 1, 'the walk checks every directory between the key and the root');
+    for (const ancestor of [dirname(dirname(path)), '/']) {
+        assert.equal(read_installed_key(path, with_ancestor(ancestor, { uid: 501 })), 'unsafe_directory', `${ancestor} owned by a user`);
+        assert.equal(read_installed_key(path, with_ancestor(ancestor, { mode: 0o40775 })), 'unsafe_directory', `${ancestor} group writable`);
+        assert.equal(read_installed_key(path, with_ancestor(ancestor, { is_directory: false })), 'unsafe_directory', `${ancestor} a symlink`);
+    }
+    assert.match(key_problem_text('unsafe_directory', path), /every directory from \/ down to the key/);
 });
 
 test('a symlink to a key is refused without being followed', (t) => {

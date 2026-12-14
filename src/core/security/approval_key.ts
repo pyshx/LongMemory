@@ -29,6 +29,16 @@ const facts = (stat: Stats): file_facts => ({ uid: stat.uid, mode: stat.mode, is
 const system_stat: key_stat = { file: (fd) => facts(fstatSync(fd)), directory: (path) => facts(lstatSync(path)) };
 
 const closed_to_others = (entry: file_facts): boolean => (entry.mode & 0o022) === 0;
+const safe_directory = (entry: file_facts): boolean => entry.is_directory && entry.uid === 0 && closed_to_others(entry);
+
+// Whoever can write any directory above the key can rename it away and put another key in its place.
+const ancestors = (path: string): string[] => {
+    const found: string[] = [];
+    for (let directory = dirname(path); ; directory = dirname(directory)) {
+        found.push(directory);
+        if (dirname(directory) === directory) return found;
+    }
+};
 const max_key_bytes = 4096;
 
 export const parse_public_key = (pem: string): installed_key | 'bad_pem' | 'not_p256' => {
@@ -55,8 +65,7 @@ export const read_installed_key = (path: string = approval_key_path, stat: key_s
         if (!file.is_file) return 'not_regular';
         if (file.uid !== 0) return 'not_root_owned';
         if (!closed_to_others(file)) return 'group_or_world_writable';
-        const directory = stat.directory(dirname(path));
-        if (!directory.is_directory || directory.uid !== 0 || !closed_to_others(directory)) return 'unsafe_directory';
+        if (!ancestors(path).every((directory) => safe_directory(stat.directory(directory)))) return 'unsafe_directory';
         const bytes = readFileSync(fd);
         if (bytes.length > max_key_bytes) return 'bad_pem';
         return parse_public_key(bytes.toString('utf8'));
@@ -72,7 +81,7 @@ export const key_problem_text = (problem: key_problem, path: string = approval_k
     not_regular: `${path} is not a regular file`,
     not_root_owned: `${path} is not owned by root`,
     group_or_world_writable: `${path} is writable by its group or by everyone`,
-    unsafe_directory: `${dirname(path)} is not a root-owned directory closed to group and world writes`,
+    unsafe_directory: `${dirname(path)} or a directory above it is not owned by root, is a symlink, or is writable by its group or by everyone; every directory from / down to the key must be root-owned and closed to group and world writes`,
     bad_pem: `${path} is not a PEM public key`,
     not_p256: `${path} is not a P-256 public key`,
 })[problem];

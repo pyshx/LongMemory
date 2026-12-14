@@ -43,7 +43,7 @@ export function parse_argv(argv: string[]): parsed_cli {
         const prior = flags.get(key);
         flags.set(key, prior === undefined ? value : Array.isArray(prior) ? [...prior, String(value)] : [String(prior), String(value)]);
     }
-    const group = ['project', 'connectors', 'agent', 'memory', 'maintenance', 'skill', 'code', 'session', 'asset', 'auth', 'users', 'teams', 'tokens', 'spaces'].includes(words[0]) && words[1] ? `${words.shift()}:${words.shift()}` : words.shift() ?? 'status';
+    const group = ['project', 'connectors', 'agent', 'memory', 'maintenance', 'skill', 'code', 'session', 'asset', 'auth', 'users', 'teams', 'tokens', 'spaces', 'approval'].includes(words[0]) && words[1] ? `${words.shift()}:${words.shift()}` : words.shift() ?? 'status';
     return { command: group, flags, positionals: words };
 }
 

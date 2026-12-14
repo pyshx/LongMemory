@@ -22,7 +22,7 @@ export type purge_selector =
 export type purge_report = { node_ids: string[]; counts: Record<string, number> };
 
 export class purge_busy_error extends Error {
-    constructor(readonly db_path: string) {
+    constructor(db_path: string) {
         super(`purge refused: another process (an MCP server or another LongMemory command) holds ${db_path}; stop it and retry`);
     }
 }
@@ -31,9 +31,10 @@ type purge_state = { exact_keys: Set<string>; lowercase_needles: string[] };
 
 type purge_rule = { table: string; id?: string; context?: string; collect?: string[]; exact?: string[]; scan?: string[] };
 
-const rules: readonly purge_rule[] = [
-    { table: 'hydro_nodes', id: 'node_id', collect: ['grounding_ref', `json_extract(content_json, '$.raw')`],
-        exact: ['node_id', `json_extract(node_json, '$.metadata.project_id')`], scan: ['node_json', 'content_json', 'facets_json'] },
+const node_rule: purge_rule = { table: 'hydro_nodes', id: 'node_id', collect: ['grounding_ref', `json_extract(content_json, '$.raw')`],
+    exact: ['node_id', `json_extract(node_json, '$.metadata.project_id')`], scan: ['node_json', 'content_json', 'facets_json'] };
+
+const dependent_rules: readonly purge_rule[] = [
     { table: 'grounded_facts', id: 'fact_ref', exact: ['fact_ref'], scan: ['statement', 'fact_json'] },
     { table: 'entities', id: 'entity_id', context: `json_extract(entity_json, '$.metadata.context')`, exact: ['entity_id'],
         scan: ['entity_json', `(SELECT group_concat(alias, char(31)) FROM entity_aliases a
@@ -84,7 +85,7 @@ function initial_state(selector: purge_selector): purge_state {
 const busy = (error: unknown) => error instanceof Error && 'code' in error && String(error.code).startsWith('SQLITE_BUSY');
 
 export function purge_database(db_path: string, selector: purge_selector, options: { dry_run?: boolean } = {}): purge_report {
-    const db = new Database(db_path, { fileMustExist: true, timeout: 0 });
+    const db = new Database(db_path, { timeout: 0 });
     try {
         // Leaving WAL needs every other connection closed, so SQLITE_BUSY here is how we learn another process holds the db.
         if (db.pragma('journal_mode = DELETE', { simple: true }) !== 'delete') throw new purge_busy_error(db_path);
@@ -92,16 +93,18 @@ export function purge_database(db_path: string, selector: purge_selector, option
         db.pragma('secure_delete = ON');
         db.exec('BEGIN EXCLUSIVE');
         const state = initial_state(selector);
-        const removed: Record<string, string[]> = {};
+        let report: purge_report;
         try {
-            for (const rule of rules) removed[rule.table] = apply_rule(db, rule, state);
+            const node_ids = apply_rule(db, node_rule, state);
+            const counts = Object.fromEntries(dependent_rules.map((rule) => [rule.table, apply_rule(db, rule, state).length]));
+            report = { node_ids, counts: { [node_rule.table]: node_ids.length, ...counts } };
             db.exec(options.dry_run ? 'ROLLBACK' : 'COMMIT');
         } catch (error) {
             if (db.inTransaction) db.exec('ROLLBACK');
             throw error;
         }
         if (!options.dry_run) db.exec('VACUUM');
-        return { node_ids: removed.hydro_nodes!, counts: Object.fromEntries(Object.entries(removed).map(([table, ids]) => [table, ids.length])) };
+        return report;
     } catch (error) {
         throw busy(error) ? new purge_busy_error(db_path) : error;
     } finally {

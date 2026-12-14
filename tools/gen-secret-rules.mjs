@@ -167,12 +167,10 @@ function go_regex_to_js(pattern) {
     return { source: out, flags };
 }
 
-const TARGETS = { undefined: 'secret', secret: 'secret', match: 'match', line: 'line' };
-
 function convert_allowlist(raw) {
     const condition = raw.condition ?? 'OR';
-    const regexTarget = TARGETS[raw.regexTarget];
-    if (!['OR', 'AND'].includes(condition) || !regexTarget) throw new Error(`unsupported allowlist ${JSON.stringify(raw)}`);
+    const regexTarget = raw.regexTarget ?? 'secret';
+    if (!['OR', 'AND'].includes(condition) || !['secret', 'match', 'line'].includes(regexTarget)) throw new Error(`unsupported allowlist ${JSON.stringify(raw)}`);
     // Memory text has no file path: a path criterion never matches, so an AND list with paths never allows.
     if (raw.paths && condition === 'AND') return null;
     const regexes = (raw.regexes ?? []).map(go_regex_to_js);

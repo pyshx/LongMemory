@@ -1,11 +1,12 @@
-// Runs outside the lane sandbox because the sandbox denies TCP, including loopback.
+// Needs loopback TCP for the embedding stub.
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 
-const root = resolve(process.argv[2] ?? '.');
-const lane = resolve(process.argv[3] ?? '/tmp/swarm-U2/lane-10');
+if (process.argv.length < 4) throw new Error('usage: node embed-first.mjs <repo root> <lane dir>');
+const root = resolve(process.argv[2]);
+const lane = resolve(process.argv[3]);
 mkdirSync(join(lane, 'home'), { recursive: true });
 mkdirSync(join(lane, 'tmp'), { recursive: true });
 const token = 'ghp_' + 'lSh9pg14E9ML9DXBEp5ytDmeM3ExJBst1yzu';
@@ -26,7 +27,7 @@ const env = {
     LONGMEMORY_EMBEDDING_DIMENSION: '8', LONGMEMORY_EMBEDDING_MAX_RETRIES: '0',
 };
 const ingest = (text) => new Promise((done) => {
-    const child = spawn('node', [join(root, 'dist/cli/index.js'), 'ingest', text, '--db', join(lane, 'lane.db'), '--project', 'lane10', '--json'], { env });
+    const child = spawn('node', [join(root, 'dist/cli/index.js'), 'ingest', text, '--db', join(lane, 'lane.db'), '--project', 'embed-first', '--json'], { env });
     let out = '';
     child.stdout.on('data', (chunk) => { out += chunk; });
     child.stderr.on('data', (chunk) => { out += chunk; });

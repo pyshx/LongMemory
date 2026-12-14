@@ -156,9 +156,27 @@ const write_project = async (client: client) => {
 // read, and the linked sources, which live only in the server's memory until a sync links a
 // connector again.
 const unreproducible_keys = new Set(['created_at', 'updated_at', 'score', 'linked_sources']);
+
+type recalled_context = { retrieved_memories: { score: number; node: { id: string } }[]; citations: { memory_id: string }[] };
+
+// Recall ranks memories of equal score in the order the store lists them, which is insertion order
+// while the server runs and node id order after a restart. A task event and its agent state written
+// in the same millisecond score the same, so the current context orders each run of equal scores
+// by node id, and its citations to follow.
+const order_score_ties = (context: recalled_context): void => {
+    const memories = context.retrieved_memories;
+    for (let start = 0, end = 1; start < memories.length; start = end, end = start + 1) {
+        while (end < memories.length && memories[end].score === memories[start].score) end++;
+        memories.splice(start, end - start, ...memories.slice(start, end).sort((left, right) => left.node.id.localeCompare(right.node.id)));
+    }
+    const rank = new Map(memories.map((memory, index) => [memory.node.id, index] as const).reverse());
+    context.citations.sort((left, right) => (rank.get(left.memory_id) ?? memories.length) - (rank.get(right.memory_id) ?? memories.length));
+};
+
 const read_project = async (client: client) => {
     const reads: Record<string, unknown> = {};
     for (const name of ['summary', 'current-context', 'decisions', 'tasks']) reads[name] = await client.resource(`longmemory://project/roadmap/${name}`);
+    order_score_ties(reads['current-context'] as recalled_context);
     for (const query of ['alphaRelease', 'betaRelease']) reads[`code ${query}`] = await client.tool('longmemory_code_graph', { project_id: 'roadmap', action: 'search', query });
     reads['code callers betaRelease'] = await client.tool('longmemory_code_graph', { project_id: 'roadmap', action: 'callers', symbol: 'betaRelease' });
     reads.conflicts = await client.tool('longmemory_report_conflicts', { project_id: 'roadmap' });

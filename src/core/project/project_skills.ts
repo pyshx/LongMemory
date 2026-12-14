@@ -19,6 +19,7 @@ import {
     binding_targets, changed_fields, content_sha256, parse_signature, same_approval,
     type approval_payload, type approval_plan, type approval_verifier, type stored_signature, type verified_approval,
 } from '../security/approval.js';
+import { deep_freeze } from '../memory/durable_graph.js';
 import type { HydroNode } from '../types/hydro_node.js';
 import type { memory_asset_binding } from './project_assets.js';
 import { skill_event_text } from './project_event_text.js';
@@ -139,12 +140,39 @@ const skill_payload = (skill: project_skill_body): approval_payload => ({
     content_sha256: content_sha256(skill_fields(skill)), injection_mode: 'direct', agents: binding_targets(skill_bindings(skill.agent_ids, '')),
 });
 
-const trust_skill = (stored: stored_skill, verifier: approval_verifier): project_skill => {
-    const { stored_status, signature, ...body } = stored;
+// trusted keeps the last verdict and the skill built from it, so a read that gets the same verdict
+// returns the same frozen skill.
+type read_skill = {
+    readonly stored: stored_skill;
+    readonly payload: approval_payload;
+    trusted?: { readonly approval: verified_approval | null; readonly skill: project_skill };
+};
+
+// The graph deep-freezes every node it holds, so a frozen node object always parses to the same skill
+// and approval payload; a node read back after any change is a new object and is parsed again.
+const read_nodes = new WeakMap<HydroNode, read_skill>();
+
+const read_skill_node = (node: HydroNode): read_skill => {
+    const cached = read_nodes.get(node);
+    if (cached) return cached;
+    const stored = deep_freeze(parse_skill(node.metadata, node.id, node.temporal.recorded_at));
+    const { stored_status: _status, signature: _signature, ...body } = stored;
+    const read: read_skill = { stored, payload: deep_freeze(skill_payload(body)) };
+    if (Object.isFrozen(node) && Object.isFrozen(node.metadata)) read_nodes.set(node, read);
+    return read;
+};
+
+const trusted_skill = (stored: stored_skill, approval: verified_approval | null): project_skill => {
+    const { stored_status, signature: _signature, ...body } = stored;
     if (stored_status === 'archived') return { ...body, status: 'archived', approval: null };
     if (stored_status !== 'active') return { ...body, status: 'proposed', approval: null, invalid_signature: false };
-    const approval = verifier.verify(skill_payload(body), signature);
     return approval ? { ...body, status: 'active', approval } : { ...body, status: 'proposed', approval: null, invalid_signature: true };
+};
+
+const trust_skill = (read: read_skill, verifier: approval_verifier): project_skill => {
+    const approval = read.stored.stored_status === 'active' ? verifier.verify(read.payload, read.stored.signature) : null;
+    if (read.trusted?.approval !== approval) read.trusted = { approval, skill: Object.freeze(trusted_skill(read.stored, approval)) };
+    return read.trusted.skill;
 };
 
 const skill_nodes = async (manager: project_memory, project_id: string): Promise<HydroNode[]> => {
@@ -158,8 +186,8 @@ const skill_nodes = async (manager: project_memory, project_id: string): Promise
         .filter((node) => node.metadata.project_id === project_id && node.metadata.project_event_kind === 'skill');
 };
 
-const stored_skills = async (manager: project_memory, project_id: string): Promise<stored_skill[]> =>
-    (await skill_nodes(manager, project_id)).map((node) => parse_skill(node.metadata, node.id, node.temporal.recorded_at));
+const stored_skills = async (manager: project_memory, project_id: string): Promise<read_skill[]> =>
+    (await skill_nodes(manager, project_id)).map(read_skill_node);
 
 const newer = (left: project_skill_body, right: project_skill_body): boolean =>
     left.version > right.version || left.version === right.version && left.updated_at > right.updated_at;
@@ -167,10 +195,10 @@ const newer = (left: project_skill_body, right: project_skill_body): boolean =>
 export const list_project_skills = async (
     manager: project_memory, project_id: string, statuses: ReadonlySet<project_skill_status>,
 ): Promise<project_skill[]> => {
-    const latest = new Map<string, stored_skill>();
-    for (const skill of await stored_skills(manager, project_id)) {
-        const prior = latest.get(skill.skill_id);
-        if (!prior || newer(skill, prior)) latest.set(skill.skill_id, skill);
+    const latest = new Map<string, read_skill>();
+    for (const read of await stored_skills(manager, project_id)) {
+        const prior = latest.get(read.stored.skill_id);
+        if (!prior || newer(read.stored, prior.stored)) latest.set(read.stored.skill_id, read);
     }
     return [...latest.values()]
         .map((skill) => trust_skill(skill, manager.approval_verifier))
@@ -183,9 +211,10 @@ export const get_project_skill = async (manager: project_memory, project_id: str
 
 const last_approved_skill = async (manager: project_memory, project_id: string, skill_id: string): Promise<active_project_skill | null> => {
     let found: active_project_skill | null = null;
-    for (const stored of await stored_skills(manager, project_id)) {
+    for (const read of await stored_skills(manager, project_id)) {
+        const { stored } = read;
         if (stored.skill_id !== skill_id || stored.stored_status !== 'active' || found && !newer(stored, found)) continue;
-        const skill = trust_skill(stored, manager.approval_verifier);
+        const skill = trust_skill(read, manager.approval_verifier);
         if (skill.status === 'active') found = skill;
     }
     return found;

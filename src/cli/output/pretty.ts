@@ -26,10 +26,7 @@ export function banner(context: cli_context): string {
 }
 
 const commands_without_stored_text: ReadonlySet<string> = new Set([
-    'help', 'version', 'doctor', 'status', 'init', 'serve', 'mcp', 'bench', 'tui', 'spaces:list',
-    'auth:init', 'auth:login', 'auth:status', 'auth:logout', 'tokens:create', 'tokens:list', 'tokens:revoke',
-    'users:create', 'users:list', 'users:disable', 'teams:create', 'teams:list', 'teams:add', 'teams:remove', 'teams:disable',
-    'connectors:list', 'connectors:add', 'connectors:status',
+    'help', 'version', 'doctor', 'init', 'serve', 'mcp', 'bench', 'tui', 'auth:init', 'auth:login', 'auth:status', 'auth:logout',
 ]);
 
 const prints_stored_text = (context: cli_context): boolean =>

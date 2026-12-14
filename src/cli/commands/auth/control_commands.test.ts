@@ -20,6 +20,7 @@ import test from 'node:test';
 import { control_db } from '../../../control/control_db.js';
 import { createMemory } from '../../../core/create_memory.js';
 import { run_cli_app } from '../../cli_app.js';
+import { parse_enveloped_json } from '../../../core/security/envelope.js';
 
 type fixture = { root: string; control: string; memory: string };
 
@@ -44,7 +45,7 @@ const run = async (f: fixture, args: string[]) => {
     const out = stdout.join('\n');
     const err = stderr.join('\n');
     let body: any;
-    try { body = JSON.parse(out || err); } catch { body = undefined; }
+    try { body = out.includes('<longmemory-data>') ? parse_enveloped_json(out) : JSON.parse(out || err); } catch { body = undefined; }
     return { code, stdout: out, stderr: err, body };
 };
 

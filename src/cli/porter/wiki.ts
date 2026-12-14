@@ -36,7 +36,7 @@ const clean_heading = (value: string) => value.replace(/[\r\n#]+/g, ' ').replace
 const date = (value?: number) => value ? new Date(value).toISOString() : 'unknown';
 const quote = (value: string) => value.split(/\r?\n/).map((line) => `> ${line}`).join('\n');
 
-export const render_session_wiki = (name: string, harness: harness_id, sessions: portable_session[]): string => {
+const render_session_wiki = (name: string, harness: harness_id, sessions: portable_session[]): string => {
     const lines = [
         `# ${clean_heading(name)}`,
         '',

@@ -22,7 +22,7 @@ import { key_problem_text, read_installed_key } from '../../core/security/approv
 import { at_operator_terminal, terminal_safe } from './operator_terminal.js';
 
 // Fixed beside the installed package: no flag or variable can point the CLI at another helper.
-export const approval_helper_path = fileURLToPath(new URL('../../../tools/approval-helper/build/longmemory-approval', import.meta.url));
+const approval_helper_path = fileURLToPath(new URL('../../../tools/approval-helper/build/longmemory-approval', import.meta.url));
 
 export const install_key_hint = 'install it with: longmemory approval pubkey | sudo longmemory approval install-key';
 

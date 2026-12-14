@@ -56,7 +56,7 @@ a client config or one of those variables. `--server`, `--token-file`, and
 ## Streamable HTTP
 
 ```powershell
-longmemory serve --db ./longmemory.db --mcp-http
+longmemory serve --db ~/longmemory/memory.db --mcp-http
 ```
 
 The endpoint is `http://127.0.0.1:7331/mcp`. REST and MCP share one in-process

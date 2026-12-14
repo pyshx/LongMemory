@@ -14,7 +14,7 @@
 
 
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { detect_cwd_project } from './cwd_project.js';
 
 export type cli_value = string | boolean | string[];
@@ -74,19 +74,36 @@ export function save_local_config(root: string, config: local_cli_config): strin
     return path;
 }
 
+const default_db_path = '.longmemory/project.db';
+
+const expand_home = (path: string, env: NodeJS.ProcessEnv) => {
+    if (path !== '~' && !path.startsWith('~/')) return path;
+    const home = env.HOME?.trim();
+    if (!home) throw new Error(`HOME is not set, so ${path} cannot be expanded`);
+    return join(home, path.slice(1));
+};
+
+// A relative db path would follow whatever directory the host launched the CLI from.
+const db_path = (requested: string, root: string, env: NodeJS.ProcessEnv) => {
+    if (requested === ':memory:') return requested;
+    const path = expand_home(requested, env);
+    if (!isAbsolute(path) && path !== default_db_path) throw new Error(`database path must be absolute or start with ~/: ${requested}`);
+    return resolve(root, path);
+};
+
 export function resolved_config(args: parsed_cli, env: NodeJS.ProcessEnv) {
     const detected = detect_cwd_project(flag_value(args, 'cwd') ?? process.cwd());
     const local = load_local_config(detected.root);
     const budget = Number(flag_value(args, 'token-budget') ?? env.LONGMEMORY_TOKEN_BUDGET ?? local.token_budget ?? 2048);
     if (!Number.isInteger(budget) || budget < 64) throw new Error('--token-budget must be an integer of at least 64');
     const requested_project = flag_value(args, 'project') ?? env.LONGMEMORY_PROJECT_ID ?? local.project_id;
-    const requested_db = flag_value(args, 'db') ?? env.LONGMEMORY_DB_PATH ?? local.db_path ?? '.longmemory/project.db';
+    const requested_db = flag_value(args, 'db') ?? env.LONGMEMORY_DB_PATH ?? local.db_path ?? default_db_path;
     const requested_control = flag_value(args, 'control-db') ?? env.LONGMEMORY_CONTROL_DB ?? 'longmemory-control.db';
     return {
         detected, local,
         cwd: detected.cwd,
-        db_path: requested_db === ':memory:' ? requested_db : resolve(detected.root, requested_db),
-        control_db_path: requested_control === ':memory:' ? requested_control : resolve(detected.root, requested_control),
+        db_path: db_path(requested_db, detected.root, env),
+        control_db_path: requested_control === ':memory:' ? requested_control : resolve(detected.root, expand_home(requested_control, env)),
         project_id: !requested_project || requested_project === 'current' ? detected.project_id : requested_project,
         project_name: local.project_name ?? detected.project_name,
         user_id: flag_value(args, 'user') ?? env.LONGMEMORY_USER_ID ?? local.user_id ?? 'default',

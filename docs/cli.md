@@ -44,7 +44,7 @@ Most LongMemory commands do not prompt, so you can run them from Codex, Claude C
 Other commands work in scripts, as in this example:
 
 ```bash
-longmemory recall --user u1 --query "what do I prefer" --mode strict --db ./memory.db \
+longmemory recall --user u1 --query "what do I prefer" --mode strict --db ~/longmemory/memory.db \
   | awk '/^<\/longmemory-data>$/{f=0} f; /^<longmemory-data>$/{f=1}' \
   | jq '.items[0].node.content.raw'
 ```
@@ -68,7 +68,7 @@ command equivalent.
 | `--help`      | Print command help as JSON                   |
 | `--allow-remote-embeddings` | Allow an embedding provider that is not on this machine |
 
-The database path resolves in this order: `--db`, `LONGMEMORY_DB_PATH`, then `./longmemory.db`. All stateful commands use SQLite.
+The database path resolves in this order: `--db`, `LONGMEMORY_DB_PATH`, `db_path` in `.longmemory/config.json`, then `.longmemory/project.db` in the project root. A leading `~/` expands to `HOME`. A path must be absolute, start with `~/`, or be `:memory:`; the only relative path accepted is the default `.longmemory/project.db`. All stateful commands use SQLite.
 
 Times accept epoch milliseconds or an ISO date such as `2026-03-01T00:00:00Z`.
 
@@ -92,8 +92,8 @@ automation gets one JSON result, while `--jsonl` emits progress events. See
 ## Serve
 
 ```bash
-longmemory serve --db ./memory.db
-longmemory serve --db ./memory.db --host 0.0.0.0 --port 7331
+longmemory serve --db ~/longmemory/memory.db
+longmemory serve --db ~/longmemory/memory.db --host 0.0.0.0 --port 7331
 ```
 
 `serve` creates the memory facade directly and injects it into the Phase 20 HTTP transport. It prints one readiness JSON document containing the URL, database path, store, and process ID, then runs until `SIGINT` or `SIGTERM`.
@@ -104,7 +104,7 @@ The server also reads the Phase 20 environment settings documented in [api.md](a
 
 ```bash
 longmemory ingest \
-  --db ./memory.db \
+  --db ~/longmemory/memory.db \
   --user u1 \
   --text "I prefer tea" \
   --at 2026-01-01T00:00:00Z \
@@ -119,7 +119,7 @@ Strict recall:
 
 ```bash
 longmemory recall \
-  --db ./memory.db \
+  --db ~/longmemory/memory.db \
   --user u1 \
   --query "what do I prefer" \
   --mode strict
@@ -129,7 +129,7 @@ Historical recall uses the same command:
 
 ```bash
 longmemory recall \
-  --db ./memory.db \
+  --db ~/longmemory/memory.db \
   --user u1 \
   --query "what did I prefer" \
   --mode historical \
@@ -141,7 +141,7 @@ longmemory recall \
 ## Explain
 
 ```bash
-longmemory explain --db ./memory.db --id node_id --pretty
+longmemory explain --db ~/longmemory/memory.db --id node_id --pretty
 ```
 
 The result contains the persisted node, incoming and outgoing executable edges, and an ingest trace when it is available in the current process.
@@ -149,14 +149,14 @@ The result contains the persisted node, incoming and outgoing executable edges, 
 ## Worlds
 
 ```bash
-longmemory worlds --db ./memory.db
-longmemory worlds --db ./memory.db --zone endocortex --limit 20
+longmemory worlds --db ~/longmemory/memory.db
+longmemory worlds --db ~/longmemory/memory.db --zone endocortex --limit 20
 ```
 
 ## Entities
 
 ```bash
-longmemory entities --db ./memory.db --query "Alice Chen"
+longmemory entities --db ~/longmemory/memory.db --query "Alice Chen"
 ```
 
 The command delegates to conservative entity resolution and returns its merge, candidate, or creation decision. `--at` sets the observation time.
@@ -165,7 +165,7 @@ The command delegates to conservative entity resolution and returns its merge, c
 
 ```bash
 longmemory timeline \
-  --db ./memory.db \
+  --db ~/longmemory/memory.db \
   --entity entity_id \
   --valid-time 2026-01-01T00:00:01Z
 ```
@@ -292,11 +292,11 @@ The detailed audit is returned on stdout and written to `--report`, or `<destina
 Codex non-interactive task:
 
 ```bash
-codex exec --json 'Run longmemory recall --user u1 --query "current preference" --mode strict --db ./memory.db and summarize the JSON result.'
+codex exec --json 'Run longmemory recall --user u1 --query "current preference" --mode strict --db ~/longmemory/memory.db and summarize the JSON result.'
 ```
 
 Claude Code print-mode task:
 
 ```bash
-claude -p --output-format json 'Run longmemory worlds --db ./memory.db and identify the active endocortex worlds.'
+claude -p --output-format json 'Run longmemory worlds --db ~/longmemory/memory.db and identify the active endocortex worlds.'
 ```

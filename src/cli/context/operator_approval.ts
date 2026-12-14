@@ -26,7 +26,12 @@ import { at_operator_terminal } from './operator_terminal.js';
 
 const approval_helper_path = fileURLToPath(new URL('../../../tools/approval-helper/build/longmemory-approval', import.meta.url));
 
-export const install_key_hint = 'install it with: longmemory approval pubkey | sudo longmemory approval install-key';
+export const install_key_hint = [
+    'install it as root, after checking that the openssl fingerprint matches the one approval pubkey printed:',
+    '  longmemory approval pubkey > key.pub',
+    '  openssl pkey -pubin -in key.pub -outform DER | shasum -a 256',
+    '  sudo mkdir -p /usr/local/etc/longmemory && sudo install -o root -g wheel -m 0644 key.pub /usr/local/etc/longmemory/approval.pub',
+].join('\n');
 
 const helper_exit: Record<number, string> = {
     2: 'approval cancelled: Touch ID was cancelled or failed',

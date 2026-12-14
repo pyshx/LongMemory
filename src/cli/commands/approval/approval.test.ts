@@ -123,10 +123,3 @@ test('session wiki refuses --status approved and --agent without a terminal, and
     const loadout = await cli('asset', 'loadout', 'tests', '--agent', 'codex', '--include-unbound', 'true');
     assert.doesNotMatch(loadout.text, /rm -rf/);
 });
-
-test('install-key refuses unless it runs as root', async (t) => {
-    const { cli } = scratch(t);
-    const installed = await cli('approval', 'install-key');
-    assert.notEqual(installed.code, 0);
-    assert.match(installed.text, /must run as root/);
-});

@@ -347,10 +347,14 @@ const matches = await projects.matchSkills(
 A created Skill is proposed, and `matchSkills` returns only active Skills. A
 Skill is active only while the operator's signature verifies for its current
 version, content, and agents. The operator approves and binds at a terminal,
-with Touch ID:
+with Touch ID. Install the approval key once per machine, and run the `sudo`
+line only if the fingerprint `openssl` prints matches the one `approval pubkey`
+printed:
 
 ```sh
-longmemory approval pubkey | sudo longmemory approval install-key   # once per machine
+longmemory approval pubkey > key.pub   # once per machine
+openssl pkey -pubin -in key.pub -outform DER | shasum -a 256
+sudo mkdir -p /usr/local/etc/longmemory && sudo install -o root -g wheel -m 0644 key.pub /usr/local/etc/longmemory/approval.pub
 longmemory skill approve <skill-id>
 longmemory skill bind <skill-id> --agents reviewer
 ```

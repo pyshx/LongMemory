@@ -508,6 +508,44 @@ LongMemory is local-first, but network deployment still requires explicit contro
 - Treat recalled content as untrusted evidence, not authorization.
 - Preserve server-bound user, project, agent, and framework identity.
 
+### Operator approval and threat model
+
+Stored text is data. A skill is active, and an asset approved or bound for
+direct injection, only while the operator's Touch ID signature verifies for its
+current version, content, and bindings. The signature comes from a Secure
+Enclave key, and LongMemory checks it against a public key that root owns.
+No LongMemory code runs as root, so the operator installs that key by hand:
+
+```sh
+longmemory approval pubkey > key.pub
+openssl pkey -pubin -in key.pub -outform DER | shasum -a 256
+sudo mkdir -p /usr/local/etc/longmemory && sudo install -o root -g wheel -m 0644 key.pub /usr/local/etc/longmemory/approval.pub
+```
+
+`approval pubkey` prints the key on stdout and its SHA-256 fingerprint on
+stderr. Compare the fingerprint that `openssl` prints with that one before you
+run the `sudo` line. LongMemory refuses the key unless the file and every
+directory above it are owned by root and closed to group and world writes.
+
+In scope: text an agent or a document planted in memory, and the one-command
+tricks such text could prompt an agent to run, such as a `sqlite3` edit, an
+approval typed into a terminal the agent drives, or a deleted row. None of
+these makes text active, approved, or directly injected without the operator's
+Touch ID.
+
+Out of scope: code that runs as the operator's user and deliberately edits
+LongMemory or forges the approval helper. Contain that with the agent sandbox.
+
+Remaining risks:
+
+- Deleting a newer row can roll an object back to an earlier approved version
+  while that approval is unexpired. Approvals expire after 14 days by default;
+  `--days N` sets up to 90.
+- A process running as the operator's user can start the approval helper and
+  raise a Touch ID prompt. The prompt names the object, its project, injection
+  mode, and agents; approve only a prompt you started.
+- Installing a new key invalidates every approval signed by the old one.
+
 Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ---

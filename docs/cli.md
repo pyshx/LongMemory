@@ -178,6 +178,25 @@ longmemory skill archive <skill-id>
 Creating with an existing `--id` writes a superseding version. Bindings also
 create a version, so loadout changes remain historically explainable.
 
+## Operator approval
+
+A skill is active, and an asset approved or bound for direct injection, only
+while the operator's Touch ID signature verifies against the root-owned public
+key at `/usr/local/etc/longmemory/approval.pub`. LongMemory never runs as root,
+so install the key by hand once per machine:
+
+```bash
+longmemory approval pubkey > key.pub
+openssl pkey -pubin -in key.pub -outform DER | shasum -a 256
+sudo mkdir -p /usr/local/etc/longmemory && sudo install -o root -g wheel -m 0644 key.pub /usr/local/etc/longmemory/approval.pub
+```
+
+`approval pubkey` writes the PEM public key to stdout and its SHA-256
+fingerprint to stderr. Run the `sudo` line only if the fingerprint that
+`openssl` prints matches it. The key file and every directory above it must be
+owned by root and closed to group and world writes. Installing a new key
+invalidates approvals signed by the old one.
+
 ## Governed memory assets
 
 ```bash

@@ -50,7 +50,6 @@ const command_arguments = (memory_id: string): Record<string, string[]> => ({
     'skill:archive': ['skill:walk'],
     'skill:approve': ['skill:marker'],
     'skill:reject': ['skill:marker'],
-    'approval:install-key': [],
     'code:search': [marker],
     'code:callers': [marker],
     'code:callees': [marker],

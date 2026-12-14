@@ -28,3 +28,5 @@ benchmarks/runs/
 # superpowers SDD scratch
 .superpowers/
 superpowers/
+# built Secure Enclave approval helper
+tools/approval-helper/build/

@@ -92,6 +92,7 @@ const control_fixture = async (overrides: Partial<server_config> = {}) => {
 const call = async (base: string, path: string, options: RequestInit = {}) => {
     const response = await fetch(`${base}${path}`, options);
     const body = await response.json() as any;
+    if (typeof body?.data === 'string' && body.data.includes('<longmemory-data>')) body.data = parse_enveloped_json(body.data);
     return { status: response.status, body, headers: response.headers };
 };
 

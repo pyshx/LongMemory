@@ -15,6 +15,7 @@
 
 import { createServer, type IncomingMessage, type RequestListener, type Server } from 'node:http';
 import { createMemory, type long_memory } from '../core/create_memory.js';
+import { envelope_json } from '../core/security/envelope.js';
 import { create_space_catalog, type catalog_identity, type space_catalog } from '../control/space_catalog.js';
 import { control_db } from '../control/control_db.js';
 import { mcp_project_cache, mcp_runtime } from '../mcp/runtime.js';
@@ -56,7 +57,9 @@ export type route_context = {
 
 export type route_result = { status?: number; data: unknown };
 export type route_handler = (context: route_context) => Promise<route_result>;
-type route = { method: string; match(path: string): Record<string, string> | null; handler: route_handler };
+// A stored_text route returns agent-written text, so its data goes out as one enveloped string,
+// the same block an MCP tool reply carries.
+type route = { method: string; match(path: string): Record<string, string> | null; handler: route_handler; stored_text?: true };
 export type server_options = { config?: server_config; memory?: long_memory };
 export type long_memory_app = {
     handler: RequestListener;
@@ -86,8 +89,8 @@ const routes: route[] = [
     { method: 'GET', match: exact('/health'), handler: health_route },
     { method: 'GET', match: exact('/v1/whoami'), handler: whoami_route },
     { method: 'POST', match: exact('/v1/ingest'), handler: ingest_route },
-    { method: 'POST', match: exact('/v1/recall'), handler: recall_route },
-    { method: 'POST', match: exact('/v1/project/context'), handler: project_context_route },
+    { method: 'POST', match: exact('/v1/recall'), handler: recall_route, stored_text: true },
+    { method: 'POST', match: exact('/v1/project/context'), handler: project_context_route, stored_text: true },
     { method: 'POST', match: exact('/v1/project/memory/manage'), handler: manage_project_memory_route },
     { method: 'GET', match: identified('/v1/explain'), handler: explain_route },
     { method: 'GET', match: exact('/v1/worlds'), handler: worlds_list_route },
@@ -227,7 +230,8 @@ export function create_long_memory_app(options: server_options = {}): long_memor
             attach_timing(response, duration_ms);
             response.statusCode = result.status ?? 200;
             response.setHeader('content-type', 'application/json; charset=utf-8');
-            response.end(JSON.stringify({ data: result.data, meta: { duration_ms } }));
+            const data = selected.item.stored_text ? envelope_json(result.data) : result.data;
+            response.end(JSON.stringify({ data, meta: { duration_ms } }));
             metrics.observe(route_path, response.statusCode, duration_ms);
             release();
         } catch (error) {

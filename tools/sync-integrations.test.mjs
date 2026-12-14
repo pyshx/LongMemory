@@ -3,14 +3,19 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { check_skill_copies } from './check-integrations.mjs';
-import { skill_targets, sync_integrations } from './sync-integrations.mjs';
+import { check_envelope_copies, check_skill_copies } from './check-integrations.mjs';
+import { envelope_targets, shared_envelope } from './skill-paths.mjs';
+import { shared_copies, skill_targets, sync_integrations } from './sync-integrations.mjs';
+
+const all_targets = shared_copies.flatMap((copy) => copy.targets);
 
 const make_repo = () => {
     const repo = mkdtempSync(join(tmpdir(), 'longmemory-skills-'));
     mkdirSync(join(repo, 'integrations', '_shared', 'longmemory'), { recursive: true });
     writeFileSync(join(repo, 'integrations', '_shared', 'longmemory', 'SKILL.md'), '---\nname: longmemory\ndescription: test\n---\n\nBody.\n');
-    for (const target of skill_targets) {
+    mkdirSync(dirname(join(repo, shared_envelope)), { recursive: true });
+    writeFileSync(join(repo, shared_envelope), 'export const envelope = 1;\n');
+    for (const target of all_targets) {
         mkdirSync(dirname(join(repo, target)), { recursive: true });
         writeFileSync(join(repo, target), 'stale\n');
     }
@@ -21,13 +26,13 @@ test('sync copies the shared skill to every target and is idempotent', () => {
     const repo = make_repo();
     try {
         const first = sync_integrations({ repo_root: repo, log: () => {} });
-        assert.deepEqual(first.changed, skill_targets);
+        assert.deepEqual(first.changed, all_targets);
         for (const target of skill_targets) {
             assert.equal(readFileSync(join(repo, target), 'utf8'), readFileSync(join(repo, 'integrations', '_shared', 'longmemory', 'SKILL.md'), 'utf8'));
         }
         const second = sync_integrations({ repo_root: repo, log: () => {} });
         assert.deepEqual(second.changed, []);
-        assert.deepEqual(second.unchanged, skill_targets);
+        assert.deepEqual(second.unchanged, all_targets);
         assert.deepEqual(check_skill_copies({ repo_root: repo }), []);
     } finally {
         rmSync(repo, { recursive: true, force: true });
@@ -38,8 +43,8 @@ test('sync --dry-run does not write', () => {
     const repo = make_repo();
     try {
         const result = sync_integrations({ repo_root: repo, dry_run: true, log: () => {} });
-        assert.deepEqual(result.changed, skill_targets);
-        for (const target of skill_targets) assert.equal(readFileSync(join(repo, target), 'utf8'), 'stale\n');
+        assert.deepEqual(result.changed, all_targets);
+        for (const target of all_targets) assert.equal(readFileSync(join(repo, target), 'utf8'), 'stale\n');
     } finally {
         rmSync(repo, { recursive: true, force: true });
     }
@@ -85,6 +90,21 @@ test('editing the shared source reports every stale copy', () => {
         for (const target of skill_targets) {
             assert.equal(errors.some((error) => error.includes(target) && error.includes('drifted')), true);
         }
+    } finally {
+        rmSync(repo, { recursive: true, force: true });
+    }
+});
+
+test('check reports a drifted or missing envelope copy', () => {
+    const repo = make_repo();
+    try {
+        sync_integrations({ repo_root: repo, log: () => {} });
+        assert.deepEqual(check_envelope_copies({ repo_root: repo }), []);
+        writeFileSync(join(repo, envelope_targets[0]), 'drifted\n');
+        rmSync(join(repo, envelope_targets[1]));
+        const errors = check_envelope_copies({ repo_root: repo });
+        assert.equal(errors.some((error) => error.includes(envelope_targets[0]) && error.includes('drifted')), true);
+        assert.equal(errors.some((error) => error.includes(envelope_targets[1]) && error.includes('missing')), true);
     } finally {
         rmSync(repo, { recursive: true, force: true });
     }

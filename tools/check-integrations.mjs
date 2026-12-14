@@ -18,7 +18,7 @@ import { delimiter, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parse_yaml } from 'yaml';
 import { is_direct_execution } from './script-entry.mjs';
-import { shared_skill, skill_targets } from './skill-paths.mjs';
+import { envelope_targets, shared_envelope, shared_skill, skill_targets } from './skill-paths.mjs';
 
 // n8n is already lint+build checked by `integration:check` before this script runs;
 // everything else here only ships a declarative manifest, so parse+required-field
@@ -483,6 +483,19 @@ export function check_skill_copies({ repo_root, targets = skill_targets }) {
     return [...new Set(errors)];
 }
 
+export function check_envelope_copies({ repo_root, targets = envelope_targets }) {
+    const source_file = join(repo_root, shared_envelope);
+    if (!existsSync(source_file)) return [`${shared_envelope} is missing`];
+    const source_bytes = readFileSync(source_file);
+    const errors = [];
+    for (const target of targets) {
+        const target_file = join(repo_root, target);
+        if (!existsSync(target_file)) errors.push(`${target} is missing`);
+        else if (!readFileSync(target_file).equals(source_bytes)) errors.push(`${target} has drifted from ${shared_envelope}; run node tools/sync-integrations.mjs`);
+    }
+    return errors;
+}
+
 export function validate_agent_plugin_bundle({ repo_root }) {
     const errors = [];
     const package_dir = join('integrations', 'longmemory-agent-plugin');
@@ -733,6 +746,7 @@ export function validate_integrations({ repo_root, host_clis = true }) {
     }
 
     errors.push(...check_skill_copies({ repo_root }));
+    errors.push(...check_envelope_copies({ repo_root }));
     errors.push(...validate_agent_plugin_bundle({ repo_root }));
     errors.push(...validate_antigravity_plugin({ repo_root }));
     errors.push(...validate_kilo_package({ repo_root }));

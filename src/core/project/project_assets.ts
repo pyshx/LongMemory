@@ -16,12 +16,13 @@
 import { hash_canonical } from '../hash/content_hash.js';
 import { count_tokens } from '../recall/context_builder.js';
 import {
-    binding_targets, changed_fields, content_sha256, parse_signature, same_approval, strongest_injection_mode,
+    binding_targets, content_sha256, parse_signature, strongest_injection_mode,
     type approval_payload, type approval_plan, type approval_verifier, type stored_signature, type verified_approval,
 } from '../security/approval.js';
 import type { HydroNode } from '../types/hydro_node.js';
 import { asset_event_text } from './project_event_text.js';
 import type { project_memory } from './project_memory.js';
+import { newer, plan_signed_change, type review_rows } from './signed_change.js';
 import { every_skill_status, get_project_skill, list_project_skills, skill_bindings, type project_skill } from './project_skills.js';
 
 export type memory_asset_type = 'chat_memory' | 'skill' | 'llm_wiki' | 'code_graph';
@@ -301,9 +302,6 @@ const asset_nodes = async (manager: project_memory, project_id: string): Promise
 const stored_assets = async (manager: project_memory, project_id: string): Promise<stored_asset[]> =>
     (await asset_nodes(manager, project_id)).map((node) => parse_asset(node.metadata, node.id, node.temporal.recorded_at));
 
-const newer = (left: memory_asset_body, right: memory_asset_body): boolean =>
-    left.version > right.version || left.version === right.version && left.updated_at > right.updated_at;
-
 // skills, when given, is a listing of every skill of the project the caller already read.
 export async function list_memory_assets(
     manager: project_memory, project_id: string, include_terminal = false, skills?: readonly project_skill[],
@@ -425,15 +423,12 @@ export const govern_memory_asset = async (
     return register_memory_asset(manager, project_id, governed_input(asset, patch));
 };
 
-const review_content = (asset: memory_asset_body): Array<readonly [string, unknown]> => [
-    ['type', asset.type], ['name', asset.name], ['description', asset.description], ['owner', asset.owner_id],
-    ['content_ref', asset.content_ref], ['source_ref', asset.source_ref], ['visibility', asset.visibility], ['team_ids', asset.team_ids],
-    ['acl', asset.acl], ['labels', asset.labels], ['confidence', asset.confidence], ['expires_at', asset.expires_at],
-    ['bindings', asset.bindings], ['payload', asset.payload], ['metadata', asset.metadata],
-];
+const review_content = (asset: memory_asset_body): review_rows => [...Object.entries(asset_fields(asset)), ['bindings', asset.bindings]];
 
-// Plans the signed next version of an asset. Reading and planning run outside the write queue; the
-// commit re-reads the asset in its turn and refuses when anything wrote a version since the plan.
+/**
+ * Plans the signed next version of an asset. Reading and planning run outside the write queue; the
+ * commit re-reads the asset in its turn and refuses when anything wrote a version since the plan.
+ */
 export const plan_asset_change = async (
     manager: project_memory, project_id: string, change: asset_approval_change, at = Date.now(),
 ): Promise<approval_plan<approved_memory_asset>> => {
@@ -448,28 +443,24 @@ export const plan_asset_change = async (
     if (prior && !approvable.has(prior.status)) throw new Error(`asset ${next.asset_id} is ${prior.status} and cannot be approved`);
     const persisted = parse_asset(JSON.parse(JSON.stringify({ ...asset_metadata(next, 'approved', null), project_id })) as Record<string, unknown>, '', at);
     const { stored_status: _stored_status, signature: _signature, ...body } = persisted;
-    const payload = asset_payload(body);
-    if (prior?.status === 'approved' && same_approval(prior.approval.payload, payload)) return { unchanged: prior };
-    const previous = await last_approved_asset(manager, project_id, next.asset_id);
-    const content = review_content(body);
-    return {
-        request: {
-            payload,
-            review: {
-                title: `Approve ${body.type} asset ${body.name} v${body.version} (${body.asset_id})`,
-                content, previous_version: previous?.version ?? null,
-                changed: previous ? changed_fields(Object.fromEntries(review_content(previous)), Object.fromEntries(content)) : [],
-            },
+    return plan_signed_change({
+        label: `asset ${next.asset_id}`,
+        title: `Approve ${body.type} asset ${body.name} v${body.version} (${body.asset_id})`,
+        payload: asset_payload(body),
+        content: review_content(body),
+        prior_node_id: prior?.node_id ?? null,
+        approved_prior: prior?.status === 'approved' ? prior : null,
+        last_approved: async () => {
+            const previous = await last_approved_asset(manager, project_id, next.asset_id);
+            return previous && { version: previous.version, content: review_content(previous) };
         },
-        commit: async (signature) => {
-            const latest = await get_memory_asset(manager, project_id, next.asset_id);
-            if ((latest?.node_id ?? null) !== (prior?.node_id ?? null)) throw new Error(`asset ${next.asset_id} changed during the review; run the command again`);
-            if (!manager.approval_verifier.verify(payload, signature)) throw new Error('the signature does not verify against the installed approval key');
+        latest_node_id: async () => (await get_memory_asset(manager, project_id, next.asset_id))?.node_id ?? null,
+        write: async (signature) => {
             const written = await write_asset(manager, next, 'approved', signature, at);
-            if (written.status !== 'approved') throw new Error(`asset ${next.asset_id} did not read back as approved`);
-            return written;
+            return written.status === 'approved' ? written : null;
         },
-    };
+        approvals: manager.approval_verifier,
+    });
 };
 
 const subject_match = (acl: memory_asset_acl, context: memory_asset_access): boolean => {

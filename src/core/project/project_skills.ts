@@ -16,7 +16,7 @@
 
 import { hash_canonical } from '../hash/content_hash.js';
 import {
-    binding_targets, changed_fields, content_sha256, parse_signature, same_approval,
+    binding_targets, content_sha256, parse_signature,
     type approval_payload, type approval_plan, type approval_verifier, type stored_signature, type verified_approval,
 } from '../security/approval.js';
 import { deep_freeze } from '../memory/durable_graph.js';
@@ -24,6 +24,7 @@ import type { HydroNode } from '../types/hydro_node.js';
 import type { memory_asset_binding } from './project_assets.js';
 import { skill_event_text } from './project_event_text.js';
 import type { project_memory } from './project_memory.js';
+import { newer, plan_signed_change, type review_rows } from './signed_change.js';
 
 export type project_skill_visibility = 'private' | 'project' | 'team' | 'restricted';
 
@@ -189,9 +190,6 @@ const skill_nodes = async (manager: project_memory, project_id: string): Promise
 const stored_skills = async (manager: project_memory, project_id: string): Promise<read_skill[]> =>
     (await skill_nodes(manager, project_id)).map(read_skill_node);
 
-const newer = (left: project_skill_body, right: project_skill_body): boolean =>
-    left.version > right.version || left.version === right.version && left.updated_at > right.updated_at;
-
 export const list_project_skills = async (
     manager: project_memory, project_id: string, statuses: ReadonlySet<project_skill_status>,
 ): Promise<project_skill[]> => {
@@ -266,14 +264,15 @@ export const create_project_skill = async (manager: project_memory, project_id: 
     });
 };
 
-const review_content = (skill: project_skill_body): Array<readonly [string, unknown]> => [
-    ['name', skill.name], ['description', skill.description], ['triggers', skill.triggers], ['instructions', skill.instructions],
-    ['validation', skill.validation], ['resources', skill.resources], ['visibility', skill.visibility],
+const review_content = (skill: project_skill_body): review_rows => [
+    ...Object.entries(skill_fields(skill)),
     ['agents', skill.agent_ids.length ? skill.agent_ids : 'every agent of the project'],
 ];
 
-// Plans the signed next version of a skill. Reading and planning run outside the write queue; the
-// commit re-reads the skill in its turn and refuses when anything wrote a version since the plan.
+/**
+ * Plans the signed next version of a skill. Reading and planning run outside the write queue; the
+ * commit re-reads the skill in its turn and refuses when anything wrote a version since the plan.
+ */
 export const plan_skill_change = async (
     manager: project_memory, project_id: string, change: skill_approval_change, at = Date.now(),
 ): Promise<approval_plan<active_project_skill>> => {
@@ -283,30 +282,26 @@ export const plan_skill_change = async (
     const { node_id: _node_id, updated_at: _updated_at, status: _status, approval: _approval, ...base } = prior;
     const planned: skill_version = { ...base, version: prior.version + 1, agent_ids: change.op === 'bind' ? unique(change.agent_ids) : prior.agent_ids };
     const persisted = parse_skill(JSON.parse(JSON.stringify({ ...skill_metadata(planned, 'active', null), project_id })) as Record<string, unknown>, '', at);
-    const payload = skill_payload(persisted);
-    if (prior.status === 'active' && same_approval(prior.approval.payload, payload)) return { unchanged: prior };
-    const previous = await last_approved_skill(manager, project_id, change.skill_id);
-    const content = review_content(persisted);
-    return {
-        request: {
-            payload,
-            review: {
-                title: `${change.op === 'bind' ? 'Bind' : 'Approve'} skill ${persisted.name} v${persisted.version} (${persisted.skill_id})`,
-                content, previous_version: previous?.version ?? null,
-                changed: previous ? changed_fields(Object.fromEntries(review_content(previous)), Object.fromEntries(content)) : [],
-            },
+    return plan_signed_change({
+        label: `skill ${change.skill_id}`,
+        title: `${change.op === 'bind' ? 'Bind' : 'Approve'} skill ${persisted.name} v${persisted.version} (${persisted.skill_id})`,
+        payload: skill_payload(persisted),
+        content: review_content(persisted),
+        prior_node_id: prior.node_id,
+        approved_prior: prior.status === 'active' ? prior : null,
+        last_approved: async () => {
+            const previous = await last_approved_skill(manager, project_id, change.skill_id);
+            return previous && { version: previous.version, content: review_content(previous) };
         },
-        commit: async (signature) => {
-            const latest = await get_project_skill(manager, project_id, change.skill_id);
-            if (latest?.node_id !== prior.node_id) throw new Error(`skill ${change.skill_id} changed during the review; run the command again`);
-            if (!manager.approval_verifier.verify(payload, signature)) throw new Error('the signature does not verify against the installed approval key');
+        latest_node_id: async () => (await get_project_skill(manager, project_id, change.skill_id))?.node_id ?? null,
+        write: async (signature) => {
             const written = await write_skill(manager, planned, 'active', signature, {
                 at, source_type: 'operator_approval', source_id: signature.key_id, text: skill_event_text(planned.name, planned.description, planned.instructions),
             });
-            if (written.status !== 'active') throw new Error(`skill ${change.skill_id} did not read back as approved`);
-            return written;
+            return written.status === 'active' ? written : null;
         },
-    };
+        approvals: manager.approval_verifier,
+    });
 };
 
 export const archive_project_skill = async (manager: project_memory, project_id: string, skill_id: string, at = Date.now()): Promise<project_skill> => {

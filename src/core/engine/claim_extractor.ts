@@ -38,6 +38,8 @@ function preference_topic(object: string): string {
     return topic ? `preference:${clean(topic[1])}` : mode ? `preference:${clean(mode[1])}` : 'preference:general';
 }
 
+export const join_continuation_line = (previous: string, line: string): string => `${previous} ${line.trim()}`;
+
 function clean(value: string): string {
     return value.trim().replace(/^["']|["']$/g, '').replace(/[.!?]+$/, '').toLowerCase();
 }
@@ -84,7 +86,7 @@ export function extract_claims(text: string): ExtractedClaim[] {
         const candidate = line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '').replace(/^\s*(?:user|assistant|system|tool|function):\s*/i, '').trim();
         const starts_claim = [preference, moved_location, location, copula, first_person, contact, mode_change].some((pattern) => pattern.test(candidate));
         if (!joined.length || starts_claim || /^\s*(?:[-*+]|\d+[.)])\s+/.test(line)) joined.push(line);
-        else joined[joined.length - 1] += ` ${line.trim()}`;
+        else joined[joined.length - 1] = join_continuation_line(joined[joined.length - 1]!, line);
         return joined;
     }, []);
     const statements = lines

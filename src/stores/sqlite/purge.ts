@@ -13,6 +13,7 @@
  */
 
 import Database from 'better-sqlite3';
+import { join_continuation_line } from '../../core/engine/claim_extractor.js';
 
 export type purge_selector =
     | { kind: 'id'; id: string }
@@ -34,8 +35,8 @@ type purge_rule = { table: string; id?: string; context?: string; collect?: stri
 const node_rule: purge_rule = { table: 'hydro_nodes', id: 'node_id', collect: ['grounding_ref', `json_extract(content_json, '$.raw')`],
     exact: ['node_id', `json_extract(node_json, '$.metadata.project_id')`], scan: ['node_json', 'content_json', 'facets_json'] };
 
-const project_ids = `'$.contracts.source_permission.project_ids'`;
-const sole_project_of_world = `CASE json_array_length(world_json, ${project_ids}) WHEN 1 THEN json_extract(world_json, ${project_ids} || '[0]') END`;
+const sole_project_of_world = `CASE json_array_length(world_json, '$.contracts.source_permission.project_ids')
+    WHEN 1 THEN json_extract(world_json, '$.contracts.source_permission.project_ids[0]') END`;
 
 const dependent_rules: readonly purge_rule[] = [
     { table: 'grounded_facts', id: 'fact_ref', exact: ['fact_ref'], scan: ['statement', 'fact_json'] },
@@ -58,8 +59,7 @@ const text = (value: unknown): value is string => typeof value === 'string';
 
 export const match_needles = (needle: string): string[] => {
     const lowered = needle.toLowerCase();
-    // The claim extractor joins a continuation line to the line before it with one space.
-    const forms = [lowered, lowered.replace(/\s*\n\s*/g, ' ')];
+    const forms = [lowered, lowered.split('\n').reduce(join_continuation_line)];
     return [...new Set(forms.flatMap((form) => [form, JSON.stringify(form).slice(1, -1)]))];
 };
 

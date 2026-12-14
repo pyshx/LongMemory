@@ -35,7 +35,13 @@ This behavior follows the automation conventions exposed by both terminal coding
 - [Codex CLI](https://learn.chatgpt.com/docs/developer-commands?surface=cli) separates non-interactive execution and machine-readable output from its TUI.
 - [Claude Code CLI](https://code.claude.com/docs/en/cli-reference) exposes print mode and JSON output for scripted calls.
 
-LongMemory commands never prompt. This makes them safe to invoke from Codex, Claude Code, CI, shell pipelines, and MCP tools:
+Most LongMemory commands do not prompt, so you can run them from Codex, Claude Code, CI, shell pipelines, and MCP tools. The commands that approve or revoke are the exception. They need an interactive terminal, an installed approval key, and the operator's Touch ID, and they fail without a terminal:
+
+- `skill approve`, `skill bind`, `skill reject`, and `skill archive`
+- `asset register` and `asset govern` when they approve an asset or add a direct binding, and `asset govern --status archived`
+- `session wiki --agent` and `session wiki --status approved`
+
+Other commands work in scripts, as in this example:
 
 ```bash
 longmemory recall --user u1 --query "what do I prefer" --mode strict --db ./memory.db \

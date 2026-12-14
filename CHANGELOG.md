@@ -48,7 +48,23 @@ the end of this file for historical context.
 - Changed: the approval helper reads the payload to sign on stdin, and the
   Touch ID prompt names the object's project, injection mode, and agents.
 - Breaking: skill and asset ids are limited to `[a-z0-9:._-]` when they are
-  created and when they are approved.
+  created, updated, and approved. A skill or asset whose id came from an
+  earlier release and falls outside that set can still be read and revoked,
+  but not changed or approved. To migrate one, create it again under a
+  lowercase id and archive the old one.
+- Changed: session and connector asset ids are derived inside the id
+  characters. When the source id falls outside them, or ends like a derived
+  id (`-` and 12 hex digits), the asset id is a readable form of it plus a
+  hash suffix. Existing assets keep their ids. A session import with an
+  explicit `asset_id` outside the id characters is refused before anything is
+  written.
+- Added: `revokeChange` on the project memory, which signs a revocation of a
+  skill or asset with the operator signer.
+- Added: skill and asset JSON from the CLI, MCP, and REST carries
+  `approval_problem` when a stored approval does not count: `no key
+  installed`, `old approval format`, `expired`, or `signature invalid`.
+- Changed: `asset govern --status archived` refuses any other change flag and
+  `--days`.
 - Breaking: memory text is limited to 65536 characters. `ingest` and
   `ingestProjectEvent` throw on longer text, and the MCP tools reject it.
 - Breaking: the `long_memory` interface requires a `partition` property

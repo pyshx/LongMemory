@@ -541,6 +541,23 @@ Remaining risks:
 - Deleting a newer row can roll an object back to an earlier approved version
   while that approval is unexpired. Approvals expire after 14 days by default;
   `--days N` sets up to 90.
+- Renewing an approval re-signs the approved version that is current at that
+  time. If newer rows were deleted first, `skill approve` renews the older
+  version, so a rollback can outlive its original window. The review names the
+  version and the date it renews; check them.
+- A newer approval with a shorter `--days` is not a revocation. Deleting its
+  row brings back the longer approval. Use `skill reject` or `skill archive`.
+- Any latest archived row revokes, signed or not, and revocation signatures
+  are not checked. Changing that row's version so it is ignored, like deleting
+  it, brings back the approval within its window.
+- An agent can archive a skill or asset without a signature through MCP
+  (`manage_skill` or `manage_asset`). Archived is final, so this denies use of
+  the object but never approves anything.
+- A planted row with version 9007199254740991 hides the real versions of a
+  skill, and the skill cannot take a new version until that row is deleted.
+- On Intel Macs with Homebrew, `/usr/local/etc` is owned by the user, so
+  LongMemory refuses the key there as `unsafe_directory`. The key path is
+  fixed, and there is no supported workaround yet.
 - A process running as the operator's user can start the approval helper and
   raise a Touch ID prompt. The prompt names the object, its project, injection
   mode, and agents; approve only a prompt you started.

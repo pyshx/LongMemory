@@ -1082,3 +1082,21 @@ test('a session import with an explicit asset id outside the id characters write
     assert.deepEqual((await manager.listAssets('release')).filter((asset) => asset.type === 'chat_memory').map((asset) => asset.asset_id), ['asset:chat_memory:pi-session']);
     await memory.close();
 });
+
+test('a session import with an explicit asset id that already exists is refused before any write', async () => {
+    const memory = createMemory({ store: 'memory' });
+    const config = { tenant_id: 'default', project_id: 'release', name: 'Release' };
+    const manager = new project_memory({ memory, ...config });
+    await manager.createProject(config);
+    const message = [{ role: 'user' as const, content: 'Tag the build.', at: 1_000 }];
+    await manager.importSession('release', { session_id: 'victim', agent_id: 'pi', provider: 'pi', messages: message, asset_id: 'asset:chat_memory:victim' });
+    const before = await manager.getAsset('release', 'asset:chat_memory:victim');
+    for (const asset_id of ['asset:chat_memory:victim', ' asset:chat_memory:victim ']) {
+        await assert.rejects(manager.importSession('release', { session_id: 'intruder', agent_id: 'mallory', provider: 'codex', messages: message, asset_id }), /already exists/);
+    }
+    assert.deepEqual((await manager.listSessions('release')).map((session) => session.session_id), ['victim']);
+    assert.deepEqual(await manager.getAsset('release', 'asset:chat_memory:victim'), before);
+    await manager.importSession('release', { session_id: 'victim-r2', agent_id: 'pi', provider: 'pi', messages: message, asset_id: 'asset:chat_memory:victim' }, { reuse_asset: true });
+    assert.equal((await manager.getAsset('release', 'asset:chat_memory:victim'))?.version, 2);
+    await memory.close();
+});

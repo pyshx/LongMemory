@@ -56,8 +56,11 @@ the end of this file for historical context.
   characters. When the source id falls outside them, or ends like a derived
   id (`-` and 12 hex digits), the asset id is a readable form of it plus a
   hash suffix. Existing assets keep their ids. A session import with an
-  explicit `asset_id` outside the id characters is refused before anything is
-  written.
+  explicit `asset_id` outside the id characters, or one that already exists,
+  is refused before anything is written.
+- Changed: the Touch ID reason shows the content hash and expiry before the
+  agent list, lists at most 8 agents and counts the rest, and shows any quote
+  mark or look-alike inside an agent id as `?`.
 - Added: `revokeChange` on the project memory, which signs a revocation of a
   skill or asset with the operator signer.
 - Added: skill and asset JSON from the CLI, MCP, and REST carries

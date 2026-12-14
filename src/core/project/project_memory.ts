@@ -436,11 +436,14 @@ export class project_memory {
         return code_impact(await this.code_symbols(project_id), symbol, max_depth);
     }
 
-    importSession(project_id: string, input: project_session_input): Promise<project_session> {
+    // Only porter passes reuse_asset, for the asset it derived from the same source session.
+    importSession(project_id: string, input: project_session_input, options: { reuse_asset?: boolean } = {}): Promise<project_session> {
         return this.serialized(async () => {
             const state = this.state(project_id);
             const explicit_id = input.asset_id?.trim();
-            if (explicit_id && !await this.getAsset(project_id, explicit_id)) checked_object_id(explicit_id, 'asset');
+            if (explicit_id && await this.getAsset(project_id, explicit_id)) {
+                if (!options.reuse_asset) throw new Error(`asset ${explicit_id} already exists; a session import cannot replace an existing asset`);
+            } else if (explicit_id) checked_object_id(explicit_id, 'asset');
             const session = await import_project_session(this.memory, state.project, state, input);
             const asset_id = input.asset_id ?? derived_object_id('asset:chat_memory:', session.session_id);
             await this.registerAsset(project_id, {

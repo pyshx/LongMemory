@@ -122,9 +122,10 @@ export const key_verifier = (key: installed_key): approval_verifier => {
     const frozen_verdicts = new WeakMap<approval_payload, { readonly der_base64: string; readonly verdict: verified_approval | null }>();
     return {
         verify(payload, signature) {
-            if (!signature || signature.key_id !== key.key_id || !base64.test(signature.der_base64)) return null;
+            if (!signature || signature.key_id !== key.key_id) return null;
             const remembered = frozen_verdicts.get(payload);
             if (remembered?.der_base64 === signature.der_base64) return remembered.verdict;
+            if (!base64.test(signature.der_base64)) return null;
             const verdict = verify_message(payload, signature);
             if (Object.isFrozen(payload) && Object.isFrozen(payload.agents)) frozen_verdicts.set(payload, { der_base64: signature.der_base64, verdict });
             return verdict;

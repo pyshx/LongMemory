@@ -36,35 +36,54 @@ const fold = (char: string): string => {
     return folded;
 };
 
-const tag_name_breaks = (text: string): number[] => {
-    let folded = text.toLowerCase();
-    let origin: number[] | undefined;
-    if (!printable_ascii.test(text)) {
-        const parts: string[] = [];
-        origin = [];
-        let offset = 0;
-        for (const char of text) {
-            const part = fold(char);
-            parts.push(part);
-            for (let index = 0; index < part.length; index++) origin.push(offset);
-            offset += char.length;
-        }
-        folded = parts.join('');
+const bracket_like = /[\p{Ps}\p{Pi}\p{Sm}\p{So}\p{Sk}]/u;
+const letter = /\p{Lo}/u;
+const symbols_only = /^[\p{S}\p{P}]+$/u;
+const slash_like = /[\u2215\u2044\u29f8\uff0f\u2571]/u;
+const spacing = /\p{White_Space}/u;
+
+const is_bracket = (char: string, folded: string): boolean =>
+    char > '\x7f' && !less_than_like.test(char) && (bracket_like.test(char) || (letter.test(char) && symbols_only.test(folded)));
+
+// A non-ASCII bracket before a slash look-alike reads as a close tag even when confusables spell the name.
+const escape_points = (text: string): number[] => {
+    if (printable_ascii.test(text)) {
+        const points: number[] = [];
+        const lowered = text.toLowerCase();
+        folded_tag_name.lastIndex = 0;
+        for (let match = folded_tag_name.exec(lowered); match; match = folded_tag_name.exec(lowered)) points.push(match.index + match[0].length - 'data'.length);
+        return points;
     }
-    const breaks: number[] = [];
+    const parts: string[] = [];
+    const origin: number[] = [];
+    const points: number[] = [];
+    let bracket = -1;
+    let offset = 0;
+    for (const char of text) {
+        const part = fold(char);
+        if (bracket >= 0 && part !== '' && !spacing.test(char)) {
+            if (part.startsWith('/') || slash_like.test(char)) points.push(bracket);
+            bracket = -1;
+        }
+        if (bracket < 0 && is_bracket(char, part)) bracket = offset;
+        parts.push(part);
+        for (let index = 0; index < part.length; index++) origin.push(offset);
+        offset += char.length;
+    }
+    const folded = parts.join('');
     folded_tag_name.lastIndex = 0;
     for (let match = folded_tag_name.exec(folded); match; match = folded_tag_name.exec(folded)) {
         const d = match.index + match[0].length - 'data'.length;
-        breaks.push(origin?.[d] ?? d);
+        points.push(origin[d] ?? d);
     }
-    return breaks;
+    return points.sort((a, b) => a - b);
 };
 
 const escape_body = (text: string, escape: (char: string) => string, escape_less_than: (char: string) => string): string => {
     const clean = (part: string) => part.replace(flagged, (char) => less_than_like.test(char) ? escape_less_than(char) : escape(char));
     let out = '';
     let from = 0;
-    for (const at of tag_name_breaks(text)) {
+    for (const at of escape_points(text)) {
         if (at < from) continue;
         const char = String.fromCodePoint(text.codePointAt(at) ?? 0);
         out += clean(text.slice(from, at)) + escape(char);

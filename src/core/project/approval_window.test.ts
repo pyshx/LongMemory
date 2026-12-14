@@ -65,7 +65,7 @@ const lane = (t: { after(fn: () => void): void }) => {
         await manager.openProject(config);
         return manager;
     };
-    return { operator, open, close, reopen, delete_skill_rows, set_skill_field, skill_rows };
+    return { operator, open, close, reopen, sql, delete_skill_rows, set_skill_field, skill_rows };
 };
 
 const matched = async (manager: project_memory) => (await manager.matchSkills('release', 'release checklist')).map((match) => [match.skill.version, match.skill.instructions]);
@@ -254,7 +254,7 @@ test('an asset approval expires, and a signed revoke archives the asset', async 
     await assert.rejects(manager.revokeChange('release', { kind: 'asset', asset_id: 'asset:skill:skill:rel' }, operator.signer), /archive the skill instead/);
 });
 
-test('approving unchanged content again renews its expiry, and an approval that would not move it by a day writes nothing', async (t) => {
+test('approving unchanged content again renews its expiry, an approval that would not move it by a day writes nothing, and a shorter window re-signs', async (t) => {
     const { operator, open } = lane(t);
     const manager = await open();
     await manager.createProject(config);
@@ -268,7 +268,8 @@ test('approving unchanged content again renews its expiry, and an approval that 
     assert.equal(again.unchanged, true);
     assert.equal(again.skill.version, renewed.skill.version);
     const shorter = await approve(manager, operator, { days: 1 });
-    assert.equal(shorter.unchanged, true);
+    assert.equal(shorter.unchanged, false);
+    assert.equal(shorter.skill.approval.payload.not_after! < renewed.skill.approval.payload.not_after!, true);
 });
 
 test('a change planned at a past time judges the prior approval at that time, not at the wall clock', async (t) => {
@@ -290,4 +291,17 @@ test('a change planned at a past time judges the prior approval at that time, no
     const governed = await manager.approveChange('release', { kind: 'asset', op: 'govern', asset_id: wiki.asset_id, patch: {} }, operator.signer, { at: later, days: 14 });
     assert.equal(governed.unchanged, true);
     assert.equal(governed.asset.version, asset.version);
+});
+
+test('an asset source type changed in the database invalidates its approval', async (t) => {
+    const { operator, open, reopen, sql } = lane(t);
+    const manager = await open();
+    await manager.createProject(config);
+    await manager.approveChange('release', { kind: 'asset', op: 'register', input: wiki }, operator.signer);
+    assert.equal((await manager.getAsset('release', wiki.asset_id))?.status, 'approved');
+    assert.equal(sql((db) => db.prepare(`update hydro_nodes set node_json = json_set(node_json, '$.metadata.asset_source_type', 'operator_approval')
+        where json_extract(node_json, '$.metadata.asset_id') = ?`).run(wiki.asset_id).changes), 1);
+    const asset = await (await reopen()).getAsset('release', wiki.asset_id);
+    assert.equal(asset?.status, 'candidate');
+    assert.equal(asset?.status === 'candidate' && asset.approval_problem, 'signature invalid');
 });

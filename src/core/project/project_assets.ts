@@ -251,7 +251,7 @@ const parse_asset = (metadata: Record<string, unknown>, node_id: string, recorde
 
 const asset_fields = (asset: memory_asset_body) => ({
     type: asset.type, name: asset.name, description: asset.description, owner_id: asset.owner_id, content_ref: asset.content_ref,
-    source_ref: asset.source_ref, visibility: asset.visibility, team_ids: asset.team_ids, acl: asset.acl, labels: asset.labels,
+    source_type: asset.source_type, source_ref: asset.source_ref, visibility: asset.visibility, team_ids: asset.team_ids, acl: asset.acl, labels: asset.labels,
     confidence: asset.confidence, expires_at: asset.expires_at, payload: asset.payload, metadata: asset.metadata,
 });
 

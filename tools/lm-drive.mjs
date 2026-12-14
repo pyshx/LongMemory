@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -44,11 +44,18 @@ function substitute(value, vars) {
 }
 
 const EXPECT_KEYS = new Set(['ok', 'error', 'contains', 'not_contains', 'tool_count']);
+const STEP_KEYS = new Set(['name', 'cli', 'mcp', 'exec', 'kill', 'params', 'stdin', 'env', 'expect']);
 
-function step_kind(step) {
+function step_kind(step, label) {
     const kinds = ['cli', 'mcp', 'exec', 'kill'].filter((kind) => kind in step);
-    if (kinds.length !== 1) throw new Error(`step "${step.name ?? '?'}" must have exactly one of cli, mcp, exec, kill`);
-    return kinds[0];
+    if (kinds.length !== 1) throw new Error(`step "${label}" must have exactly one of cli, mcp, exec, kill`);
+    const kind = kinds[0];
+    const argv = step[kind];
+    if ((kind === 'cli' || kind === 'exec') && !(Array.isArray(argv) && argv.every((arg) => typeof arg === 'string'))) {
+        throw new Error(`step "${label}" ${kind} must be an array of strings`);
+    }
+    if (kind === 'exec' && argv.length === 0) throw new Error(`step "${label}" exec must not be empty`);
+    return kind;
 }
 
 function load_scenario(path, vars) {
@@ -56,9 +63,14 @@ function load_scenario(path, vars) {
     if (!Array.isArray(raw.steps) || raw.steps.length === 0) throw new Error('scenario needs a non-empty "steps" array');
     return raw.steps.map((step, index) => {
         const resolved = substitute(step, vars);
-        const unknown = Object.keys(resolved.expect ?? {}).filter((key) => !EXPECT_KEYS.has(key));
-        if (unknown.length > 0) throw new Error(`step "${resolved.name ?? index + 1}" has unknown expect keys: ${unknown.join(', ')}`);
-        return { ...resolved, name: resolved.name ?? `step-${index + 1}`, kind: step_kind(resolved) };
+        const name = resolved.name ?? `step-${index + 1}`;
+        const unknown_step = Object.keys(resolved).filter((key) => !STEP_KEYS.has(key));
+        if (unknown_step.length > 0) throw new Error(`step "${name}" has unknown keys: ${unknown_step.join(', ')}`);
+        const expect = resolved.expect ?? {};
+        const unknown = Object.keys(expect).filter((key) => !EXPECT_KEYS.has(key));
+        if (unknown.length > 0) throw new Error(`step "${name}" has unknown expect keys: ${unknown.join(', ')}`);
+        if (expect.ok === true && expect.error === true) throw new Error(`step "${name}" expects both ok and error`);
+        return { ...resolved, name, kind: step_kind(resolved, name) };
     });
 }
 
@@ -66,8 +78,7 @@ function sandboxed(lane, command) {
     return [
         'sandbox-exec', '-f', PROFILE,
         '-D', `LANE_DIR=${lane.dir}`,
-        '-D', `TMP_DIR=${lane.tmp}`,
-        '-D', `HOME_DIR=${lane.home}`,
+        '-D', `HOME_DIR=${lane.real_home}`,
         ...command,
     ];
 }
@@ -95,28 +106,45 @@ function run_sync(lane, command, step) {
 }
 
 class McpChild {
-    constructor(lane, cli) {
+    constructor(lane, cli, log) {
         const [bin, ...args] = sandboxed(lane, ['node', cli, 'mcp', '--db', lane.db, '--project', 'current']);
         this.proc = spawn(bin, args, { cwd: lane.dir, env: base_env(lane), stdio: ['pipe', 'pipe', 'pipe'] });
+        this.log = log;
         this.next_id = 1;
         this.pending = new Map();
         this.stderr = '';
         this.exit = undefined;
+        this.broken = undefined;
         this.proc.stderr.on('data', (chunk) => { this.stderr += chunk; });
-        this.proc.stdin.on('error', () => {});
+        this.proc.stdin.on('error', (error) => {
+            if (error.code !== 'EPIPE') this.fail(`mcp stdin error ${error.code ?? error.message}`);
+        });
+        this.proc.on('error', (error) => {
+            if (this.proc.pid === undefined) this.exit = 'never started';
+            this.fail(`mcp child error ${error.code ?? ''} ${error.message}`.trim());
+        });
         createInterface({ input: this.proc.stdout }).on('line', (line) => this.on_line(line));
         this.proc.on('exit', (code, signal) => {
             this.exit = signal ? `signal ${signal}` : `code ${code}`;
-            for (const { reject } of this.pending.values()) reject(new Error(`mcp child exited (${this.exit})`));
-            this.pending.clear();
+            this.reject_pending(`mcp child exited (${this.exit})`);
         });
     }
 
+    fail(reason) {
+        this.log(`< ${reason}`);
+        this.broken ??= reason;
+        this.reject_pending(reason);
+    }
+
+    reject_pending(reason) {
+        for (const { reject } of this.pending.values()) reject(new Error(reason));
+        this.pending.clear();
+    }
+
     on_line(line) {
-        let message;
-        try {
-            message = JSON.parse(line);
-        } catch {
+        const message = parse_json(line);
+        if (!message || typeof message !== 'object') {
+            this.fail(`non-JSON stdout line from mcp child: ${JSON.stringify(line)}`);
             return;
         }
         const waiter = this.pending.get(message.id);
@@ -132,6 +160,7 @@ class McpChild {
     }
 
     request(method, params) {
+        if (this.broken) return { message: undefined, reply: Promise.reject(new Error(this.broken)) };
         if (this.exit) return { message: undefined, reply: Promise.reject(new Error(`mcp child exited (${this.exit})`)) };
         const id = this.next_id++;
         const message = { jsonrpc: '2.0', id, method, ...(params === undefined ? {} : { params }) };
@@ -180,12 +209,26 @@ function summarize(outcome) {
     return text.replace(/\s+/g, ' ').trim().slice(0, 200);
 }
 
+function string_leaves(value) {
+    if (typeof value === 'string') return [value];
+    if (value && typeof value === 'object') return Object.values(value).flatMap(string_leaves);
+    return [];
+}
+
+function searchable_text(outcome) {
+    if (!outcome.reply) return `${outcome.stdout ?? ''}${outcome.stderr ?? ''}${outcome.failure ?? ''}`;
+    const content = outcome.reply.result?.content;
+    const texts = (Array.isArray(content) ? content : []).map((part) => part?.text).filter((text) => typeof text === 'string');
+    return [JSON.stringify(outcome.reply), ...texts, ...texts.flatMap((text) => string_leaves(parse_json(text)))].join('\n');
+}
+
 function check(step, outcome) {
-    const expect = step.expect ?? { ok: true };
+    const expect = step.expect ?? {};
     const failures = [];
-    if (expect.ok === true && !outcome.ok) failures.push('expected ok');
-    if (expect.error === true && outcome.ok) failures.push('expected an error');
-    const haystack = outcome.reply ? JSON.stringify(outcome.reply) : `${outcome.stdout ?? ''}${outcome.stderr ?? ''}${outcome.failure ?? ''}`;
+    const wants_error = expect.error === true || expect.ok === false;
+    if (wants_error && outcome.ok) failures.push('expected an error');
+    if (!wants_error && !outcome.ok) failures.push('expected ok');
+    const haystack = searchable_text(outcome);
     for (const needle of expect.contains ?? []) {
         if (!haystack.includes(needle)) failures.push(`missing "${needle}"`);
     }
@@ -217,7 +260,7 @@ async function run_step(step, lane, session, log) {
         return { ok: true };
     }
     if (!session.mcp) {
-        session.mcp = new McpChild(lane, session.cli);
+        session.mcp = new McpChild(lane, session.cli, log);
         const init = session.mcp.request('initialize', {
             protocolVersion: '2025-06-18',
             capabilities: {},
@@ -259,14 +302,18 @@ async function main() {
     let steps;
     try {
         const dir = fresh_lane(opts.lane);
-        lane = { dir, db: join(dir, 'lane.db'), tmp: realpathSync(tmpdir()), home: homedir() };
-        steps = load_scenario(opts.scenario, { LANE: lane.dir, DB: lane.db, HOME: lane.home });
+        const home = join(dir, 'home');
+        const tmp = join(dir, 'tmp');
+        mkdirSync(home);
+        mkdirSync(tmp);
+        lane = { dir, db: join(dir, 'lane.db'), tmp, home, real_home: realpathSync(userInfo().homedir) };
+        steps = load_scenario(opts.scenario, { LANE: lane.dir, DB: lane.db, HOME: lane.home, REAL_HOME: lane.real_home });
     } catch (error) {
         console.error(error.message);
         return 2;
     }
     const out = opts.out ?? join(lane.dir, 'transcript.txt');
-    const lines = [`scenario ${opts.scenario}`, `root ${opts.root}`, `lane ${lane.dir}`, `db ${lane.db}`];
+    const lines = [`scenario ${opts.scenario}`, `root ${opts.root}`, `lane ${lane.dir}`, `home ${lane.home}`, `db ${lane.db}`];
     const log = (line) => lines.push(line);
     const session = { cli, mcp: undefined };
     const started = Date.now();

@@ -14,8 +14,9 @@
 
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { binding_targets, canonical_payload, changed_fields, key_verifier, parse_signature, same_approval, strongest_injection_mode, type approval_payload } from './approval.js';
+import { binding_targets, canonical_payload, changed_fields, key_fingerprint, key_id_of, key_verifier, parse_signature, same_approval, strongest_injection_mode, type approval_payload } from './approval.js';
 import { software_key } from './software_key.test.js';
 
 const payload: approval_payload = {
@@ -42,6 +43,14 @@ test('a signature from another key does not verify, even under the installed key
     const forged = attacker.sign_payload(payload);
     assert.equal(operator.verifier.verify(payload, forged), null);
     assert.equal(operator.verifier.verify(payload, { ...forged, key_id: operator.key.key_id }), null);
+});
+
+test('the fingerprint the operator retypes at install begins with the key id signatures carry', () => {
+    const { key } = software_key();
+    const fingerprint = key_fingerprint(key.public_key);
+    assert.equal(fingerprint, createHash('sha256').update(key.public_key.export({ type: 'spki', format: 'der' })).digest('hex'));
+    assert.equal(key.key_id, key_id_of(key.public_key));
+    assert.equal(fingerprint.slice(0, 16), key.key_id);
 });
 
 test('a cached verdict is the same verdict', () => {

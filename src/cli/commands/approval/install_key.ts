@@ -15,12 +15,12 @@
 
 import { closeSync, constants, fchmodSync, fchownSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, unlinkSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { key_fingerprint } from '../../../core/security/approval.js';
 import { approval_key_path, key_problem_text, parse_public_key, read_installed_key } from '../../../core/security/approval_key.js';
 import type { cli_command } from '../../context/cli_context.js';
 import { command_flags } from '../../context/cli_context.js';
 import { install_key_hint } from '../../context/operator_approval.js';
 import { emit } from '../../output/pretty.js';
-import { fingerprint_of } from './pubkey.js';
 
 const max_pem_bytes = 4096;
 
@@ -79,9 +79,9 @@ export const approval_install_key_command: cli_command = async (context) => {
     const pem = read_stdin();
     const key = parse_public_key(pem);
     if (typeof key === 'string') throw new Error(`stdin is not a P-256 public key in PEM form (${key})`);
-    const fingerprint = fingerprint_of(pem);
+    const fingerprint = key_fingerprint(key.public_key);
     const typed = ask_terminal('Type the first 16 characters of the fingerprint that longmemory approval pubkey printed: ').toLowerCase();
-    if (typed !== fingerprint.slice(0, 16)) throw new Error(`the typed fingerprint does not match the key on stdin, whose fingerprint is ${fingerprint}; nothing was installed`);
+    if (typed !== key.key_id) throw new Error(`the typed fingerprint does not match the key on stdin, whose fingerprint is ${fingerprint}; nothing was installed`);
     const installed = read_installed_key();
     if (typeof installed !== 'string' && installed.key_id === key.key_id && readFileSync(approval_key_path, 'utf8') === pem) {
         emit(context, { ok: true, path: approval_key_path, key_id: key.key_id, fingerprint, unchanged: true }, () => `The approval key ${fingerprint} is already installed at ${approval_key_path}`);

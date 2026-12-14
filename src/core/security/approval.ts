@@ -58,8 +58,11 @@ const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8
 
 export const canonical_payload = (payload: approval_payload): string => canonicalize(payload);
 
-export const key_id_of = (public_key: KeyObject): string =>
-    createHash('sha256').update(public_key.export({ type: 'spki', format: 'der' })).digest('hex').slice(0, 16);
+/** The SHA-256 of a public key's SPKI DER, which the operator compares when installing it. */
+export const key_fingerprint = (public_key: KeyObject): string =>
+    createHash('sha256').update(public_key.export({ type: 'spki', format: 'der' })).digest('hex');
+
+export const key_id_of = (public_key: KeyObject): string => key_fingerprint(public_key).slice(0, 16);
 
 export const content_sha256 = (fields: Record<string, unknown>): string => sha256(canonicalize(fields));
 

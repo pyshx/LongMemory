@@ -13,13 +13,11 @@
  */
 
 
-import { createHash, createPublicKey } from 'node:crypto';
+import { createPublicKey } from 'node:crypto';
+import { key_fingerprint } from '../../../core/security/approval.js';
 import type { cli_command } from '../../context/cli_context.js';
 import { command_flags } from '../../context/cli_context.js';
 import { install_key_hint, run_helper } from '../../context/operator_approval.js';
-
-export const fingerprint_of = (pem: string): string =>
-    createHash('sha256').update(createPublicKey(pem).export({ type: 'spki', format: 'der' })).digest('hex');
 
 // The PEM goes to stdout for install-key to read; the fingerprint goes to the terminal on stderr,
 // so the operator can retype it to install-key.
@@ -27,6 +25,6 @@ export const approval_pubkey_command: cli_command = async (context) => {
     command_flags(context, []);
     if (process.geteuid?.() === 0) throw new Error('run approval pubkey as yourself, not as root: the key belongs to your user');
     const pem = await run_helper(['pubkey']);
-    context.io.stderr(`Approval key fingerprint: ${fingerprint_of(pem)}\nTo trust it, ${install_key_hint}`);
+    context.io.stderr(`Approval key fingerprint: ${key_fingerprint(createPublicKey(pem))}\nTo trust it, ${install_key_hint}`);
     process.stdout.write(pem.endsWith('\n') ? pem : `${pem}\n`);
 };

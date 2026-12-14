@@ -39,8 +39,13 @@ LongMemory commands never prompt. This makes them safe to invoke from Codex, Cla
 
 ```bash
 longmemory recall --user u1 --query "what do I prefer" --mode strict --db ./memory.db \
+  | awk '/^<\/longmemory-data>$/{f=0} f; /^<longmemory-data>$/{f=1}' \
   | jq '.items[0].node.content.raw'
 ```
+
+Commands that print stored text wrap their JSON in one `<longmemory-data>`
+block after a header line, so the `awk` step keeps only the JSON between the
+tags.
 
 The single exception is the explicitly interactive `longmemory tui` wizard.
 It refuses to run without a TTY. Every headless porter operation has a direct
@@ -169,7 +174,8 @@ longmemory skill create \
   --triggers "release checklist,publish package" \
   --instructions-json '["Run tests","Build packages"]' \
   --validation-json '["Tests pass"]'
-longmemory skill bind <skill-id> --agents reviewer
+longmemory skill approve <skill-id> --days 30
+longmemory skill bind <skill-id> --agents reviewer --days 30
 longmemory skill match "run the release checklist" --agent reviewer
 longmemory skill list --all
 longmemory skill archive <skill-id>
@@ -177,6 +183,12 @@ longmemory skill archive <skill-id>
 
 Creating with an existing `--id` writes a superseding version. Bindings also
 create a version, so loadout changes remain historically explainable.
+
+A created skill stays proposed until the operator runs `skill approve` at a
+terminal and confirms with Touch ID. `skill bind` is approved the same way.
+`--days N` sets how long the approval stays valid: 14 days by default, at most
+90. After that the skill reads as proposed until it is approved again.
+`skill reject` and `skill archive` sign a revocation with Touch ID.
 
 ## Operator approval
 
@@ -210,16 +222,21 @@ longmemory asset register \
   --content-ref longmemory://project/current/wiki \
   --status candidate
 longmemory asset govern <asset-id> --status approved \
-  --agents reviewer --mode tool --priority 0.8
+  --agents reviewer --mode tool --priority 0.8 --days 30
 longmemory asset loadout "review architecture" \
   --agent reviewer --framework codex
 longmemory agent manifest reviewer --framework codex \
   --query "review architecture"
 ```
 
+Approving an asset, with `--status approved` on `asset register` or
+`asset govern`, or binding it for direct injection, needs the operator at a
+terminal with Touch ID. `--days N` sets how long that approval stays valid: 14
+days by default, at most 90.
+
 Conversation imports, Skills, document sync, and repository sync automatically
 register Chat Memory, Skill, LLM-Wiki, and CodeGraph assets. Inferred/imported
-assets begin as candidates; curated Skills begin approved. Use `--input-json`
+assets begin as candidates. Use `--input-json`
 and `--patch-json` for complete ACL, binding, payload, and metadata contracts.
 See [agent-assets.md](agent-assets.md).
 

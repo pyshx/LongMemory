@@ -28,12 +28,31 @@ the end of this file for historical context.
   verifies for its current version, content, and bindings. A stored status
   without a valid signature reads as `proposed` or `candidate`, so skills and
   assets approved by an earlier release must be approved again.
-- Breaking: `bindSkill`, `approveSkill`, and `bindProjectSkill` are removed.
-  Use `approveChange` or `approveProjectChange` with an operator signer, or
-  the CLI `skill approve` and `skill bind`.
-- Added: `longmemory approval pubkey`, `sudo longmemory approval install-key`
-  (reads the public key on stdin), and `pnpm build:approval`, which builds the
-  Secure Enclave helper.
+- Breaking: `bindSkill`, `bindProjectSkill`, and `bind_project_skill` are
+  removed, and the MCP `manage_skill` tool no longer has a `bind` action. Use
+  `approveChange` or `approveProjectChange` with an operator signer, or the
+  CLI `skill approve` and `skill bind`.
+- Added: `longmemory approval pubkey`, which prints the operator's public key
+  on stdout and its SHA-256 fingerprint on stderr, and `pnpm build:approval`,
+  which builds the Secure Enclave helper. No LongMemory command runs as root:
+  the operator installs the key by hand, as the README's security section
+  shows, after checking its fingerprint with `openssl`.
+- Breaking: approvals expire. An approval is valid for 14 days by default;
+  `skill approve`, `skill bind`, and asset approval take `--days N`, at most
+  90.
+  An expired approval reads as `proposed` or `candidate`.
+- Changed: rejecting or archiving a skill or asset from the CLI signs a
+  revocation with Touch ID, which revokes any earlier approval of it.
+- Breaking: approvals stored in the earlier signed format read as `proposed`
+  or `candidate` after the upgrade. Approve those skills and assets again.
+- Changed: the approval helper reads the payload to sign on stdin, and the
+  Touch ID prompt names the object's project, injection mode, and agents.
+- Breaking: skill and asset ids are limited to `[a-z0-9:._-]` when they are
+  created and when they are approved.
+- Breaking: memory text is limited to 65536 characters. `ingest` and
+  `ingestProjectEvent` throw on longer text, and the MCP tools reject it.
+- Breaking: the `long_memory` interface requires a `partition` property
+  (`tenant_id` and `user_id`). Custom implementations must provide it.
 - Changed: an MCP or other unsigned change to an approved asset is stored as a
   candidate instead of being refused. `asset:skill:<id>` is derived from its
   skill and cannot be written. `session wiki --agent` and
@@ -46,11 +65,11 @@ the end of this file for historical context.
 - `listSkills` and `listProjectSkills` take a set of statuses. The boolean
   `include_archived` argument of earlier releases still works: `true` lists
   every status, and `false` or no argument lists active skills only.
-- Breaking: every REST route except `GET /health`, `GET /v1/whoami`,
-  `GET /v1/stats`, `GET /v1/runtime`, and `POST /v1/project/memory/manage`
-  returns `data` as one string: a notice that the content is stored data, then
+- Breaking: every REST route except `GET /health`, `GET /v1/stats`, and
+  `POST /v1/project/memory/manage` returns `data` as one string: a notice that the content is stored data, then
   the JSON result inside a single `<longmemory-data>` block, the same text an
-  MCP tool reply carries. This covers `/v1/ingest`, `/v1/recall`,
+  MCP tool reply carries. This covers `/v1/whoami`, `/v1/runtime`,
+  `/v1/ingest`, `/v1/recall`,
   `/v1/project/context`, `/v1/explain/:id`, `/v1/worlds`, `/v1/worlds/:id`,
   `/v1/entities/:id`, and `/v1/timeline`, and any route added later unless it
   is marked as returning no stored text. Parse the JSON between the tags. Every

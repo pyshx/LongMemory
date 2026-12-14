@@ -109,7 +109,7 @@ Each modified file gets a timestamped backup. A user-managed `longmemory` entry 
 npm run install:local -- --team https://memory.example.com --token-file ~/bob.token --space team:core --all-hosts
 ```
 
-Requires `--token-file` and a host selection (`--hosts` or `--all-hosts`). The token file is read once, validated (trimmed, non-empty, no internal whitespace or control characters), and used for `GET /v1/whoami` with a plain headers object `{ authorization: 'Bearer <token>', accept: 'application/json' }`. The response must include `data.user_id` and `data.spaces`.
+Requires `--token-file` and a host selection (`--hosts` or `--all-hosts`). The token file is read once, validated (trimmed, non-empty, no internal whitespace or control characters), and used for `GET /v1/whoami` with a plain headers object `{ authorization: 'Bearer <token>', accept: 'application/json' }`. The response `data` is a stored-data envelope whose JSON must include `user_id` and `spaces`.
 
 - `401` → `authentication_failed`; no client config written.
 - Other non-2xx → `server_error <status>`; no client config written.

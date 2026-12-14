@@ -53,7 +53,7 @@ Successful responses use one envelope:
 }
 ```
 
-Every route except `GET /health`, `GET /v1/whoami`, `GET /v1/stats`, `GET /v1/runtime`, and `POST /v1/project/memory/manage` can return agent-written text, so its `data` is one string: a header that marks the block as stored data, then the result as JSON between one `<longmemory-data>` and `</longmemory-data>` pair. Less-than signs and their look-alikes inside the JSON are escaped as `\u` sequences, so `JSON.parse` of the text between the tags gives the result object. Treat a reply without exactly one pair as an error. The five routes named above return no stored text, and their `data` is the JSON object itself. The result shapes below describe the parsed object.
+Every route except `GET /health`, `GET /v1/stats`, and `POST /v1/project/memory/manage` returns `data` as one string, `GET /v1/whoami` and `GET /v1/runtime` included: a header that marks the block as stored data, then the result as JSON between one `<longmemory-data>` and `</longmemory-data>` pair. Less-than signs and their look-alikes inside the JSON are escaped as `\u` sequences, so `JSON.parse` of the text between the tags gives the result object. Treat a reply without exactly one pair as an error. The three routes named above return no stored text, and their `data` is the JSON object itself. The result shapes below describe the parsed object.
 
 Every response also includes a `Server-Timing` header. Errors do not expose stack traces or internal exception details:
 

@@ -42,6 +42,12 @@ function rows_holding(db_path: string, needle: string): string[] {
     }
 }
 
+const rows_in = (db_path: string, table: string) => {
+    const db = new Database(db_path, { readonly: true });
+    try { return (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n; }
+    finally { db.close(); }
+};
+
 const node_ids = (db_path: string) => {
     const db = new Database(db_path, { readonly: true });
     try { return (db.prepare('SELECT node_id FROM hydro_nodes').all() as Array<{ node_id: string }>).map((row) => row.node_id); }
@@ -156,13 +162,33 @@ test('purge --match removes worlds whose name holds the text', async () => {
     const db_path = join(root, `world-${seq += 1}.db`);
     const memory = create_memory({ store: 'sqlite', db_path });
     await memory.ingest({ user_id: 'default', text: 'staging notes for the Qzworld5 cluster', world: 'ops/Qzworld5' });
+    await memory.ingest({ user_id: 'default', text: 'the pager rota moves on mondays', world: 'ops/Qzworld5' });
     await memory.close();
     assert.ok(rows_holding(db_path, 'qzworld5').includes('worlds'));
 
     assert.ok(purge_database(db_path, { kind: 'match', text: 'qzworld5' }).counts.worlds! > 0);
     assert.deepEqual(rows_holding(db_path, 'qzworld5'), []);
     await assert_reopens_clean(db_path);
+    const again = create_memory({ store: 'sqlite', db_path });
+    await again.ingest({ user_id: 'default', text: 'the deploy freeze starts friday', world: 'ops/Qzworld5' });
+    assert.ok(JSON.stringify(await again.recall({ text: 'pager rota mondays' })).includes('pager rota'), 'the other memory of that world survives');
+    await again.close();
 });
+
+for (const needle of ['memory', 'default', 'tasks']) {
+    test(`purge --match ${needle} keeps the shared and project worlds, so the project still takes writes`, async () => {
+        const cwd = mkdtempSync(join(root, 'skeleton-'));
+        const db_path = join(cwd, 'memory.db');
+        const ingest = (text: string) => run_cli_app(['--cwd', cwd, '--db', db_path, '--json', 'ingest', text, '--project', 'other-zq'], {}, quiet);
+        assert.equal(await run_cli_app(['--cwd', cwd, '--db', db_path, '--json', 'project', 'init', '--project', 'other-zq'], {}, quiet), 0);
+        assert.equal(await ingest(`a note about ${needle} and salaries`), 0);
+        const worlds_before = rows_in(db_path, 'worlds');
+
+        purge_database(db_path, { kind: 'match', text: needle });
+        assert.equal(rows_in(db_path, 'worlds'), worlds_before);
+        assert.equal(await ingest('a later note about lisbon'), 0);
+    });
+}
 
 test('purge --project removes the worlds of that project', async () => {
     const cwd = mkdtempSync(join(root, 'project-'));

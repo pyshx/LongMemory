@@ -33,6 +33,7 @@ const commands = new Map<string, cli_entry>([
     ['ingest', { load: async () => (await import('./commands/ingest.js')).ingest_command }],
     ['recall', { load: async () => (await import('./commands/recall.js')).recall_command }],
     ['explain', { load: async () => (await import('./commands/explain.js')).explain_command }],
+    ['purge', { load: async () => (await import('./commands/purge.js')).purge_command }],
     ['timeline', { load: async () => (await import('./commands/timeline.js')).timeline_command }],
     ['memory:list', { load: async () => (await import('./commands/memory/list.js')).memory_list_command }],
     ['maintenance:decay', { load: async () => (await import('./commands/maintenance/decay.js')).maintenance_decay_command }],
@@ -104,6 +105,7 @@ const help = {
     commands: [
         'status', 'init', 'doctor', 'serve [--host <host>] [--port <port>] [--mcp-http]', 'mcp [--read-only] [--server <url> --token-file <path>] [--space <space>]',
         'ingest "memory" [--stdin] [--type <type>] [--source <source>]', 'recall "query" [--mode <mode>]', 'explain <memory-id>',
+        'purge <memory-id> | --project <id> | --match <text> [--audit <path>]',
         'timeline <entity|project|memory>', 'memory list [--limit <n>] [--status <status>]',
         'maintenance decay [--limit <n>] [--all]', 'maintenance reinforce <memory-id>',
         'bench', 'project <init|context|handoff|decisions|tasks|conflicts>',

@@ -33,6 +33,7 @@ const command_arguments = (memory_id: string): Record<string, string[]> => ({
     'ingest': ['The standup moves to ten.'],
     'recall': [marker, '--mode', 'associative'],
     'explain': [memory_id],
+    'purge': ['node:absent'],
     'timeline': [marker],
     'memory:list': [],
     'maintenance:decay': ['--all'],

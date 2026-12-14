@@ -15,6 +15,7 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { scan_for_secrets, SecretDetectedError } from '../../core/security/secret_scan.js';
 import type { mcp_tool_name } from './tool_allowlist.js';
 
 export type mcp_audit_entry = {
@@ -31,6 +32,12 @@ export type mcp_audit_entry = {
     error: string | null;
 };
 
+// A tool error can echo the input it rejected, so an error that holds a secret is logged by rule id only.
+function redact_secrets(error: string | null): string | null {
+    const ids = error ? scan_for_secrets(error) : [];
+    return ids.length ? `error withheld: ${new SecretDetectedError(ids).message}` : error;
+}
+
 export class mcp_audit_log {
     private readonly values: mcp_audit_entry[] = [];
 
@@ -39,6 +46,7 @@ export class mcp_audit_log {
     record(entry: Omit<mcp_audit_entry, 'id' | 'duration_ms'>): mcp_audit_entry {
         const value: mcp_audit_entry = {
             ...entry,
+            error: redact_secrets(entry.error),
             id: `mcp-audit:${entry.started_at}:${this.values.length + 1}`,
             duration_ms: Math.max(0, entry.completed_at - entry.started_at),
         };

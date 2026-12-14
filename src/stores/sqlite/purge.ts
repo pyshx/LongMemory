@@ -38,6 +38,9 @@ const node_rule: purge_rule = { table: 'hydro_nodes', id: 'node_id', collect: ['
 const sole_project_of_world = `CASE json_array_length(world_json, '$.contracts.source_permission.project_ids')
     WHEN 1 THEN json_extract(world_json, '$.contracts.source_permission.project_ids[0]') END`;
 
+const named_leaf_world = `CASE WHEN parent_world_id IS NOT NULL AND json_extract(world_json, '$.metadata.hierarchy') IS NULL
+    AND json_array_length(world_json, '$.child_world_ids') = 0 THEN name END`;
+
 const dependent_rules: readonly purge_rule[] = [
     { table: 'grounded_facts', id: 'fact_ref', exact: ['fact_ref'], scan: ['statement', 'fact_json'] },
     { table: 'entities', id: 'entity_id', context: `json_extract(entity_json, '$.metadata.context')`, exact: ['entity_id'],
@@ -45,7 +48,7 @@ const dependent_rules: readonly purge_rule[] = [
             WHERE a.tenant_id = entities.tenant_id AND a.user_id = entities.user_id AND a.entity_id = entities.entity_id)`] },
     { table: 'entity_aliases', exact: ['entity_id'] },
     { table: 'hydro_edges', id: 'edge_id', exact: ['from_id', 'to_id'], scan: ['edge_json'] },
-    { table: 'worlds', id: 'world_id', exact: [sole_project_of_world], scan: ['name'] },
+    { table: 'worlds', id: 'world_id', exact: [sole_project_of_world], scan: [named_leaf_world] },
     { table: 'world_node_refs', exact: ['node_id', 'world_id'] },
     { table: 'world_edge_refs', exact: ['edge_id', 'world_id'] },
     { table: 'memory_contracts', exact: ['node_id'] },

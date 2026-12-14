@@ -25,7 +25,7 @@ import type { memory_asset_binding } from './project_assets.js';
 import { skill_event_text } from './project_event_text.js';
 import type { project_memory } from './project_memory.js';
 import type { memory_partition } from '../create_memory.js';
-import { newer, plan_signed_change, type approval_options, type review_rows } from './signed_change.js';
+import { newer, plan_signed_change, type approval_options, type revoke_options, type review_rows } from './signed_change.js';
 
 export type project_skill_visibility = 'private' | 'project' | 'team' | 'restricted';
 
@@ -316,7 +316,7 @@ export const plan_skill_change = async (
 };
 
 export const plan_skill_revoke = async (
-    manager: project_memory, project_id: string, change: skill_revoke_change, { at = Date.now() }: approval_options = {},
+    manager: project_memory, project_id: string, change: skill_revoke_change, { at = Date.now() }: revoke_options = {},
 ): Promise<approval_plan<project_skill>> => {
     const prior = await get_project_skill(manager, project_id, change.skill_id);
     if (!prior || prior.status === 'archived') throw new Error(`skill ${change.skill_id} was not found in project ${project_id}`);

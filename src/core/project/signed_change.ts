@@ -28,6 +28,7 @@ export const newer = (left: versioned, right: versioned): boolean =>
 
 export type review_rows = ReadonlyArray<readonly [string, unknown]>;
 export type approval_options = { readonly at?: number; readonly days?: number };
+export type revoke_options = Pick<approval_options, 'at'>;
 
 export type signed_change<T extends { readonly approval: verified_approval | null }> = {
     readonly label: string;

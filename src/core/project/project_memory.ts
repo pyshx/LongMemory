@@ -41,7 +41,7 @@ import {
     decide_memory_asset_access, get_memory_asset, govern_memory_asset, list_memory_assets, plan_asset_change, plan_asset_revoke, register_memory_asset, resolve_memory_asset_loadout,
     type approved_memory_asset, type asset_approval_change, type asset_revoke_change, type memory_asset, type memory_asset_access, type memory_asset_decision, type memory_asset_input, type memory_asset_loadout, type memory_asset_loadout_input, type memory_asset_permission,
 } from './project_assets.js';
-import type { approval_options } from './signed_change.js';
+import type { approval_options, revoke_options } from './signed_change.js';
 import { build_agent_memory_manifest, type agent_memory_manifest, type agent_memory_manifest_input } from './project_agent_manifest.js';
 import {
     default_project_contract,
@@ -402,9 +402,9 @@ export class project_memory {
         return { kind: 'asset', asset: value, unchanged };
     }
 
-    revokeChange(project_id: string, change: skill_revoke_change, sign: operator_signer, options?: approval_options): Promise<Extract<revoke_outcome, { kind: 'skill' }>>;
-    revokeChange(project_id: string, change: asset_revoke_change, sign: operator_signer, options?: approval_options): Promise<Extract<revoke_outcome, { kind: 'asset' }>>;
-    async revokeChange(project_id: string, change: revoke_change, sign: operator_signer, options: approval_options = {}): Promise<revoke_outcome> {
+    revokeChange(project_id: string, change: skill_revoke_change, sign: operator_signer, options?: revoke_options): Promise<Extract<revoke_outcome, { kind: 'skill' }>>;
+    revokeChange(project_id: string, change: asset_revoke_change, sign: operator_signer, options?: revoke_options): Promise<Extract<revoke_outcome, { kind: 'asset' }>>;
+    async revokeChange(project_id: string, change: revoke_change, sign: operator_signer, options: revoke_options = {}): Promise<revoke_outcome> {
         this.state(project_id);
         if (change.kind === 'skill') return { kind: 'skill', skill: (await this.sign_and_commit(await plan_skill_revoke(this, project_id, change, options), sign)).value };
         return { kind: 'asset', asset: (await this.sign_and_commit(await plan_asset_revoke(this, project_id, change, options), sign)).value };

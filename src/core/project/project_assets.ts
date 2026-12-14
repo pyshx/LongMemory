@@ -24,7 +24,7 @@ import type { HydroNode } from '../types/hydro_node.js';
 import { asset_event_text } from './project_event_text.js';
 import type { project_memory } from './project_memory.js';
 import type { memory_partition } from '../create_memory.js';
-import { newer, plan_signed_change, type approval_options, type review_rows } from './signed_change.js';
+import { newer, plan_signed_change, type approval_options, type revoke_options, type review_rows } from './signed_change.js';
 import { every_skill_status, get_project_skill, list_project_skills, skill_bindings, type project_skill } from './project_skills.js';
 
 export type memory_asset_type = 'chat_memory' | 'skill' | 'llm_wiki' | 'code_graph';
@@ -470,7 +470,7 @@ export const plan_asset_change = async (
 };
 
 export const plan_asset_revoke = async (
-    manager: project_memory, project_id: string, change: asset_revoke_change, { at = Date.now() }: approval_options = {},
+    manager: project_memory, project_id: string, change: asset_revoke_change, { at = Date.now() }: revoke_options = {},
 ): Promise<approval_plan<memory_asset>> => {
     if (change.asset_id.startsWith(skill_asset_prefix)) throw new Error(`asset ${change.asset_id} follows a skill; archive the skill instead`);
     const prior = await get_memory_asset(manager, project_id, change.asset_id);

@@ -1,0 +1,19 @@
+{
+  "steps": [
+    {
+      "name": "ingest with --db ~/lm-lane/x.db",
+      "cli": ["ingest", "the tilde lane note", "--db", "~/lm-lane/x.db", "--project", "${PROJECT}", "--json"],
+      "expect": { "ok": true }
+    },
+    {
+      "name": "db is under the lane HOME and no folder named ~ exists",
+      "exec": ["sh", "-c", "ls -l \"$0/lm-lane/x.db\" && test ! -e \"$1/~\" && test ! -e \"$1/home/~\" && echo no-literal-tilde", "${HOME}", "${LANE}"],
+      "expect": { "ok": true, "contains": ["x.db", "no-literal-tilde"] }
+    },
+    {
+      "name": "a relative non-default --db is refused",
+      "cli": ["ingest", "relative note", "--db", "rel/x.db", "--project", "${PROJECT}", "--json"],
+      "expect": { "error": true }
+    }
+  ]
+}

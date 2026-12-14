@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {
+      "name": "default MCP server lists 15 tools without sync_connector",
+      "exec": ["node", "${TOOLS}/scenarios/outbound/mcp-list.mjs", "${CLI}", "--db", "${DB}", "--project", "${PROJECT}"],
+      "expect": { "ok": true, "contains": ["\"tools\":15", "\"has_sync_connector\":false"] }
+    }
+  ]
+}

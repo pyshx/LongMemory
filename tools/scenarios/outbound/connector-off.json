@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {
+      "name": "sync_connector is unknown by default, even with a Notion token set",
+      "exec": ["node", "${TOOLS}/scenarios/outbound/mcp-list.mjs", "${CLI}", "--db", "${DB}", "--project", "${PROJECT}"],
+      "env": { "NOTION_TOKEN": "secret_fakeNotionTokenForLaneOnly0000", "LM_CALL": "{\"name\":\"longmemory_sync_connector\",\"arguments\":{\"connector_id\":\"notion\",\"project_id\":\"${PROJECT}\",\"dry_run\":true}}" },
+      "expect": { "ok": true, "contains": ["\"has_sync_connector\":false", "longmemory_sync_connector not found"] }
+    }
+  ]
+}

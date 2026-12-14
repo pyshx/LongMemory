@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {
+      "name": "--allow-tools longmemory_sync_connector lists 16 tools",
+      "exec": ["node", "${TOOLS}/scenarios/outbound/mcp-list.mjs", "${CLI}", "--db", "${DB}", "--project", "${PROJECT}", "--allow-tools", "longmemory_sync_connector"],
+      "env": { "NOTION_TOKEN": "secret_fakeNotionTokenForLaneOnly0000", "LM_CALL": "{\"name\":\"longmemory_sync_connector\",\"arguments\":{\"connector_id\":\"notion\",\"project_id\":\"${PROJECT}\",\"dry_run\":true}}" },
+      "expect": { "ok": true, "contains": ["\"tools\":16", "\"has_sync_connector\":true"] }
+    }
+  ]
+}

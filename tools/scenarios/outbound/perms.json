@@ -1,0 +1,55 @@
+{
+  "steps": [
+    {
+      "name": "ingest into a new db folder",
+      "cli": [
+        "ingest",
+        "the perms lane note",
+        "--db",
+        "${LANE}/store/sub/p.db",
+        "--project",
+        "${PROJECT}",
+        "--json"
+      ],
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "MCP write creates the audit jsonl",
+      "exec": [
+        "node",
+        "${TOOLS}/scenarios/outbound/mcp-list.mjs",
+        "${CLI}",
+        "--db",
+        "${LANE}/store/sub/p.db",
+        "--project",
+        "${PROJECT}"
+      ],
+      "env": {
+        "LM_CALL": "{\"name\":\"longmemory_ingest\",\"arguments\":{\"text\":\"mcp perms note\",\"source\":\"lane\"}}"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "while an MCP server holds the db, folders are 0700 and db, wal, shm, audit are 0600",
+      "exec": [
+        "sh",
+        "-c",
+        "cd \"$0\" && (sleep 4 | node \"$1\" mcp --db \"$0/store/sub/p.db\" --project held &) && sleep 2.5 && ls -la store/sub && stat -f '%Lp %N' store store/sub store/sub/* && test -z \"$(stat -f '%Lp' store store/sub | grep -v '^700$')\" && test -z \"$(stat -f '%Lp' store/sub/* | grep -v '^600$')\" && ls store/sub | grep -q mcp-audit.jsonl && echo modes-ok",
+        "${LANE}",
+        "${CLI}"
+      ],
+      "expect": {
+        "ok": true,
+        "contains": [
+          "modes-ok",
+          "p.db-wal",
+          "p.db-shm"
+        ]
+      }
+    }
+  ]
+}

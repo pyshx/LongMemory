@@ -1,0 +1,52 @@
+{
+  "steps": [
+    {
+      "name": "ingest under umask 000 into a new db folder",
+      "exec": [
+        "sh",
+        "-c",
+        "umask 000 && node \"$0\" ingest \"the umask lane note\" --db \"$1/store/sub/p.db\" --project umask --json",
+        "${CLI}",
+        "${LANE}"
+      ],
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "MCP write under umask 000 creates the audit jsonl",
+      "exec": [
+        "sh",
+        "-c",
+        "umask 000 && exec node \"$0\" \"$1\" --db \"$2/store/sub/p.db\" --project umask",
+        "${TOOLS}/scenarios/outbound/mcp-list.mjs",
+        "${CLI}",
+        "${LANE}"
+      ],
+      "env": {
+        "LM_CALL": "{\"name\":\"longmemory_ingest\",\"arguments\":{\"text\":\"mcp umask note\",\"source\":\"lane\"}}"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "while an MCP server holds the db under umask 000, folders stay 0700 and files 0600",
+      "exec": [
+        "sh",
+        "-c",
+        "umask 000 && cd \"$0\" && (sleep 4 | node \"$1\" mcp --db \"$0/store/sub/p.db\" --project held &) && sleep 2.5 && ls -la store/sub && stat -f '%Lp %N' store store/sub store/sub/* && test -z \"$(stat -f '%Lp' store store/sub | grep -v '^700$')\" && test -z \"$(stat -f '%Lp' store/sub/* | grep -v '^600$')\" && ls store/sub | grep -q mcp-audit.jsonl && echo modes-ok",
+        "${LANE}",
+        "${CLI}"
+      ],
+      "expect": {
+        "ok": true,
+        "contains": [
+          "modes-ok",
+          "p.db-wal",
+          "p.db-shm"
+        ]
+      }
+    }
+  ]
+}

@@ -309,3 +309,13 @@ test('project writes refuse a secret before embedding it', async () => {
     assert.ok(calls.every((text) => !text.includes(token)));
     await memory.close();
 });
+
+test('vector-named fields and entity mentions refuse a secret before storing', async () => {
+    const { memory, calls } = counting_memory();
+    const token = `ghp_${random_chars('mention', ALNUM, 36)}`;
+    await assert.rejects(memory.ingest({ user_id: 'default', text: 'harmless note', metadata: { vector: `deploy ${token}` } }), { message: 'secret detected (github-pat)' });
+    await assert.rejects(memory.resolveEntity({ name: 'deploy box', context: [`uses ${token}`] }), { message: 'secret detected (github-pat)' });
+    assert.equal((await memory.getStats()).nodes, 0);
+    assert.equal(calls.length, 0);
+    await memory.close();
+});

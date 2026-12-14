@@ -525,6 +525,7 @@ export function create_memory(config: memory_config = {}): long_memory {
         },
         async resolveEntity(input) {
             ensure_open();
+            assert_no_secrets(...scannable_texts(input));
             const result = resolve_multilingual_entity(engine.resolver, input);
             if (store) store.save_entity(result.entity);
             return result;

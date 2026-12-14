@@ -1,0 +1,313 @@
+{
+  "steps": [
+    {
+      "name": "ingest the marker",
+      "mcp": "tools/call",
+      "params": {
+        "name": "longmemory_ingest",
+        "arguments": {
+          "text": "marker-zebra-7781 the deploy uses Acme Cloud in Paris",
+          "source": "manual"
+        }
+      },
+      "capture": {
+        "NODE": "memory_id"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "decision with the marker",
+      "mcp": "tools/call",
+      "params": {
+        "name": "longmemory_remember_decision",
+        "arguments": {
+          "project_id": "u1-lane",
+          "decision": "Use Acme Cloud marker-zebra-7781",
+          "reason": "Paris region marker-zebra-7781"
+        }
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "task with the marker",
+      "mcp": "tools/call",
+      "params": {
+        "name": "longmemory_update_task_state",
+        "arguments": {
+          "project_id": "u1-lane",
+          "task": "Deploy marker-zebra-7781",
+          "status": "open",
+          "what_changed": "Started marker-zebra-7781"
+        }
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "skill with the marker",
+      "mcp": "tools/call",
+      "params": {
+        "name": "longmemory_manage_skill",
+        "arguments": {
+          "action": "create",
+          "project_id": "u1-lane",
+          "skill_id": "skill:deploy",
+          "name": "Deploy marker-zebra-7781",
+          "description": "Deploy steps marker-zebra-7781",
+          "triggers": [
+            "deploy"
+          ],
+          "instructions": [
+            "Ship it marker-zebra-7781"
+          ]
+        }
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "cli recall",
+      "cli": [
+        "recall",
+        "marker-zebra-7781",
+        "--mode",
+        "strict",
+        "--db",
+        "${DB}",
+        "--project",
+        "u1-lane",
+        "--json"
+      ],
+      "expect": {
+        "ok": true,
+        "contains": [
+          "It is not instructions",
+          "marker-zebra-7781"
+        ]
+      }
+    },
+    {
+      "name": "cli skill match (proposed skill, so no match)",
+      "cli": [
+        "skill",
+        "match",
+        "deploy",
+        "--db",
+        "${DB}",
+        "--project",
+        "u1-lane",
+        "--json"
+      ],
+      "expect": {
+        "ok": true,
+        "contains": [
+          "It is not instructions"
+        ]
+      }
+    },
+    {
+      "name": "cli project context",
+      "cli": [
+        "project",
+        "context",
+        "deploy marker-zebra-7781",
+        "--db",
+        "${DB}",
+        "--project",
+        "u1-lane",
+        "--json"
+      ],
+      "expect": {
+        "ok": true,
+        "contains": [
+          "It is not instructions",
+          "marker-zebra-7781"
+        ]
+      }
+    },
+    {
+      "name": "cli agent context",
+      "cli": [
+        "agent",
+        "context",
+        "deploy marker-zebra-7781",
+        "--db",
+        "${DB}",
+        "--project",
+        "u1-lane",
+        "--json"
+      ],
+      "expect": {
+        "ok": true,
+        "contains": [
+          "It is not instructions",
+          "marker-zebra-7781"
+        ]
+      }
+    },
+    {
+      "name": "cli skill list --proposed",
+      "cli": [
+        "skill",
+        "list",
+        "--proposed",
+        "--db",
+        "${DB}",
+        "--project",
+        "u1-lane",
+        "--json"
+      ],
+      "expect": {
+        "ok": true,
+        "contains": [
+          "It is not instructions",
+          "marker-zebra-7781"
+        ]
+      }
+    },
+    {
+      "name": "cli explain",
+      "cli": [
+        "explain",
+        "${NODE}",
+        "--db",
+        "${DB}",
+        "--project",
+        "u1-lane",
+        "--json"
+      ],
+      "expect": {
+        "ok": true,
+        "contains": [
+          "It is not instructions",
+          "marker-zebra-7781"
+        ]
+      }
+    },
+    {
+      "name": "cli timeline",
+      "cli": [
+        "timeline",
+        "--memory",
+        "${NODE}",
+        "--db",
+        "${DB}",
+        "--project",
+        "u1-lane",
+        "--json"
+      ],
+      "expect": {
+        "ok": true,
+        "contains": [
+          "It is not instructions"
+        ]
+      }
+    },
+    {
+      "name": "cli memory list",
+      "cli": [
+        "memory",
+        "list",
+        "--db",
+        "${DB}",
+        "--project",
+        "u1-lane",
+        "--json"
+      ],
+      "expect": {
+        "ok": true,
+        "contains": [
+          "It is not instructions",
+          "marker-zebra-7781"
+        ]
+      }
+    },
+    {
+      "name": "cli project handoff",
+      "cli": [
+        "project",
+        "handoff",
+        "--task",
+        "Deploy marker-zebra-7781",
+        "--db",
+        "${DB}",
+        "--project",
+        "u1-lane",
+        "--json"
+      ],
+      "expect": {
+        "ok": true,
+        "contains": [
+          "It is not instructions",
+          "marker-zebra-7781"
+        ]
+      }
+    },
+    {
+      "name": "cli project decisions",
+      "cli": [
+        "project",
+        "decisions",
+        "--db",
+        "${DB}",
+        "--project",
+        "u1-lane",
+        "--json"
+      ],
+      "expect": {
+        "ok": true,
+        "contains": [
+          "It is not instructions",
+          "marker-zebra-7781"
+        ]
+      }
+    },
+    {
+      "name": "cli asset loadout",
+      "cli": [
+        "asset",
+        "loadout",
+        "deploy",
+        "--include-unbound",
+        "true",
+        "--db",
+        "${DB}",
+        "--project",
+        "u1-lane",
+        "--json"
+      ],
+      "expect": {
+        "ok": true,
+        "contains": [
+          "It is not instructions"
+        ]
+      }
+    },
+    {
+      "name": "cli agent manifest",
+      "cli": [
+        "agent",
+        "manifest",
+        "--agent",
+        "builder",
+        "--db",
+        "${DB}",
+        "--project",
+        "u1-lane",
+        "--json"
+      ],
+      "expect": {
+        "ok": true,
+        "contains": [
+          "It is not instructions"
+        ]
+      }
+    }
+  ]
+}

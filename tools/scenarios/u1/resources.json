@@ -1,0 +1,176 @@
+{
+  "steps": [
+    {
+      "name": "ingest the marker",
+      "mcp": "tools/call",
+      "params": {
+        "name": "longmemory_ingest",
+        "arguments": {
+          "text": "marker-zebra-7781 the deploy uses Acme Cloud in Paris",
+          "source": "manual"
+        }
+      },
+      "capture": {
+        "NODE": "memory_id"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "decision with the marker",
+      "mcp": "tools/call",
+      "params": {
+        "name": "longmemory_remember_decision",
+        "arguments": {
+          "project_id": "u1-lane",
+          "decision": "Use Acme Cloud marker-zebra-7781",
+          "reason": "Paris region marker-zebra-7781"
+        }
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "task with the marker",
+      "mcp": "tools/call",
+      "params": {
+        "name": "longmemory_update_task_state",
+        "arguments": {
+          "project_id": "u1-lane",
+          "task": "Deploy marker-zebra-7781",
+          "status": "open",
+          "what_changed": "Started marker-zebra-7781"
+        }
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "skill with the marker",
+      "mcp": "tools/call",
+      "params": {
+        "name": "longmemory_manage_skill",
+        "arguments": {
+          "action": "create",
+          "project_id": "u1-lane",
+          "skill_id": "skill:deploy",
+          "name": "Deploy marker-zebra-7781",
+          "description": "Deploy steps marker-zebra-7781",
+          "triggers": [
+            "deploy"
+          ],
+          "instructions": [
+            "Ship it marker-zebra-7781"
+          ]
+        }
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "list resource templates",
+      "mcp": "resources/templates/list",
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "name": "read longmemory://projects",
+      "mcp": "resources/read",
+      "params": {
+        "uri": "longmemory://projects"
+      }
+    },
+    {
+      "name": "read longmemory://project/u1-lane/summary",
+      "mcp": "resources/read",
+      "params": {
+        "uri": "longmemory://project/u1-lane/summary"
+      },
+      "capture": {
+        "WORLD": "root_world_id"
+      }
+    },
+    {
+      "name": "read longmemory://project/u1-lane/current-context",
+      "mcp": "resources/read",
+      "params": {
+        "uri": "longmemory://project/u1-lane/current-context"
+      }
+    },
+    {
+      "name": "read longmemory://project/u1-lane/decisions",
+      "mcp": "resources/read",
+      "params": {
+        "uri": "longmemory://project/u1-lane/decisions"
+      }
+    },
+    {
+      "name": "read longmemory://project/u1-lane/tasks",
+      "mcp": "resources/read",
+      "params": {
+        "uri": "longmemory://project/u1-lane/tasks"
+      }
+    },
+    {
+      "name": "read longmemory://project/u1-lane/skills",
+      "mcp": "resources/read",
+      "params": {
+        "uri": "longmemory://project/u1-lane/skills"
+      }
+    },
+    {
+      "name": "read longmemory://project/u1-lane/assets",
+      "mcp": "resources/read",
+      "params": {
+        "uri": "longmemory://project/u1-lane/assets"
+      }
+    },
+    {
+      "name": "read longmemory://project/u1-lane/asset/asset:skill:skill:deploy",
+      "mcp": "resources/read",
+      "params": {
+        "uri": "longmemory://project/u1-lane/asset/asset:skill:skill:deploy"
+      }
+    },
+    {
+      "name": "read longmemory://project/u1-lane/conflicts",
+      "mcp": "resources/read",
+      "params": {
+        "uri": "longmemory://project/u1-lane/conflicts"
+      }
+    },
+    {
+      "name": "read longmemory://project/u1-lane/agent/builder/manifest",
+      "mcp": "resources/read",
+      "params": {
+        "uri": "longmemory://project/u1-lane/agent/builder/manifest"
+      }
+    },
+    {
+      "name": "read longmemory://memory/${NODE}",
+      "mcp": "resources/read",
+      "params": {
+        "uri": "longmemory://memory/${NODE}"
+      }
+    },
+    {
+      "name": "read longmemory://world/${WORLD}",
+      "mcp": "resources/read",
+      "params": {
+        "uri": "longmemory://world/${WORLD}"
+      }
+    },
+    {
+      "name": "read longmemory://entity/acme-cloud",
+      "mcp": "resources/read",
+      "params": {
+        "uri": "longmemory://entity/acme-cloud"
+      }
+    }
+  ]
+}

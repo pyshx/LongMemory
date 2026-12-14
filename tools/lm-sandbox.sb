@@ -10,6 +10,8 @@
     (literal "/dev/stdout")
     (literal "/dev/stderr")
     (literal "/dev/tty")
+    (literal "/dev/ptmx")
+    (regex #"^/dev/ttys[0-9]+$")
     (regex #"^/dev/fd/"))
 (deny file-read*
     (subpath (string-append (param "HOME_DIR") "/.ssh"))

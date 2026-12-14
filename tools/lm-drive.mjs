@@ -44,7 +44,7 @@ function substitute(value, vars) {
 }
 
 const EXPECT_KEYS = new Set(['ok', 'error', 'contains', 'not_contains', 'tool_count']);
-const STEP_KEYS = new Set(['name', 'cli', 'mcp', 'exec', 'kill', 'params', 'stdin', 'env', 'expect']);
+const STEP_KEYS = new Set(['name', 'cli', 'mcp', 'exec', 'kill', 'params', 'stdin', 'env', 'expect', 'capture']);
 
 function step_kind(step, label) {
     const kinds = ['cli', 'mcp', 'exec', 'kill'].filter((kind) => kind in step);
@@ -200,11 +200,33 @@ function parse_json(text) {
     }
 }
 
+// Replies that carry stored memory text come wrapped in one <longmemory-data> block after a header line.
+function parse_reply_json(text) {
+    const open = text.indexOf('<longmemory-data>\n');
+    const close = text.lastIndexOf('\n</longmemory-data>');
+    return parse_json(open >= 0 && close > open ? text.slice(open + '<longmemory-data>\n'.length, close) : text);
+}
+
+function reply_json(outcome) {
+    const content = outcome.reply?.result?.content?.[0]?.text ?? outcome.reply?.result?.contents?.[0]?.text;
+    return content === undefined ? parse_reply_json(outcome.stdout ?? '') : parse_reply_json(content);
+}
+
+function capture(step, outcome, vars) {
+    const value = reply_json(outcome);
+    for (const [name, path] of Object.entries(step.capture ?? {})) {
+        const found = path.split('.').reduce((node, key) => node?.[key], value);
+        if (typeof found !== 'string') return [`capture ${name}: no string at ${path}`];
+        vars[name] = found;
+    }
+    return [];
+}
+
 function summarize(outcome) {
     const tools = outcome.reply?.result?.tools;
     if (Array.isArray(tools)) return `${tools.length} tools`;
     const content = outcome.reply?.result?.content?.[0]?.text;
-    const recalled = content === undefined ? undefined : parse_json(content)?.context?.text;
+    const recalled = content === undefined ? undefined : parse_reply_json(content)?.context?.text;
     const text = recalled ?? content ?? outcome.reply?.error?.message ?? outcome.failure ?? (outcome.stdout || outcome.stderr || '');
     return text.replace(/\s+/g, ' ').trim().slice(0, 200);
 }
@@ -219,7 +241,7 @@ function searchable_text(outcome) {
     if (!outcome.reply) return `${outcome.stdout ?? ''}${outcome.stderr ?? ''}${outcome.failure ?? ''}`;
     const content = outcome.reply.result?.content;
     const texts = (Array.isArray(content) ? content : []).map((part) => part?.text).filter((text) => typeof text === 'string');
-    return [JSON.stringify(outcome.reply), ...texts, ...texts.flatMap((text) => string_leaves(parse_json(text)))].join('\n');
+    return [JSON.stringify(outcome.reply), ...texts, ...texts.flatMap((text) => string_leaves(parse_reply_json(text)))].join('\n');
 }
 
 function check(step, outcome) {
@@ -250,7 +272,7 @@ async function run_step(step, lane, session, log) {
         log(`< exit=${result.exit}${result.signal ? ` signal=${result.signal}` : ''}${result.error ? ` error=${result.error}` : ''}`);
         if (result.stdout) log(`< stdout ${result.stdout.trimEnd()}`);
         if (result.stderr) log(`< stderr ${result.stderr.trimEnd()}`);
-        const json = step.kind === 'cli' ? parse_json(result.stdout) : undefined;
+        const json = step.kind === 'cli' ? parse_reply_json(result.stdout) : undefined;
         return { ...result, ok: result.exit === 0 && json?.ok !== false };
     }
     if (step.kind === 'kill') {
@@ -300,6 +322,7 @@ async function main() {
     }
     let lane;
     let steps;
+    let vars;
     try {
         const dir = fresh_lane(opts.lane);
         const home = join(dir, 'home');
@@ -307,7 +330,8 @@ async function main() {
         mkdirSync(home);
         mkdirSync(tmp);
         lane = { dir, db: join(dir, 'lane.db'), tmp, home, real_home: realpathSync(userInfo().homedir) };
-        steps = load_scenario(opts.scenario, { LANE: lane.dir, DB: lane.db, HOME: lane.home, REAL_HOME: lane.real_home });
+        vars = { LANE: lane.dir, DB: lane.db, HOME: lane.home, REAL_HOME: lane.real_home, CLI: cli };
+        steps = load_scenario(opts.scenario, vars);
     } catch (error) {
         console.error(error.message);
         return 2;
@@ -319,10 +343,12 @@ async function main() {
     const started = Date.now();
     let failed;
     try {
-        for (const [index, step] of steps.entries()) {
+        for (const [index, loaded] of steps.entries()) {
+            const step = substitute(loaded, vars);
             log(`\n== ${index + 1} ${step.name} (${step.kind})`);
             const outcome = await run_step(step, lane, session, log);
             const failures = check(step, outcome);
+            if (failures.length === 0) failures.push(...capture(step, outcome, vars));
             const verdict = failures.length === 0 ? 'PASS' : `FAIL ${failures.join('; ')}`;
             log(verdict);
             console.log(`${verdict.split(' ')[0]} ${step.name}: ${failures.length === 0 ? summarize(outcome) : failures.join('; ')}`);

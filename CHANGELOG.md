@@ -20,6 +20,28 @@ the end of this file for historical context.
 
 ## [Unreleased]
 
+### Stored text is returned as data
+
+- Breaking: a skill written through MCP, the CLI, or the library now starts
+  as `proposed`, not `active`. A proposed skill is not matched, not listed by
+  default, and not in an asset loadout until an operator approves it at a
+  terminal with `longmemory skill approve <id>`. Existing callers that create
+  skills and expect them to be matched at once must add the approval step.
+- `listSkills` and `listProjectSkills` take a set of statuses. The boolean
+  `include_archived` argument of earlier releases still works: `true` lists
+  every status, and `false` or no argument lists active skills only.
+- Breaking: `POST /v1/recall` and `POST /v1/project/context` return `data` as
+  one string: a notice that the content is stored data, then the JSON result
+  inside a single `<longmemory-data>` block, the same text an MCP tool reply
+  carries. Parse the JSON between the tags. Every `<` and every character a
+  model may read as `<` is escaped as a JSON `\u` sequence there.
+- CLI commands that print stored text wrap `--json` output in the same block.
+  The VS Code extension and the Kilo and OpenCode plugins read it through a
+  copy of `src/core/security/envelope.ts` that `pnpm integration:sync` keeps in
+  step, and treat a reply without exactly one block as an error.
+- The MCP prompts quote their arguments and no longer tell the model to wrap
+  content in tags, which tool replies now do themselves.
+
 ### Python SDK and package registry migration
 
 - Added `packages/longmemory-py`, a zero-runtime-dependency Python HTTP client

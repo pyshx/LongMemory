@@ -32,6 +32,7 @@ import {
     approve_project_skill, archive_project_skill, bind_project_skill, create_project_skill, get_project_skill, list_project_skills, match_project_skills,
     type project_skill, type project_skill_input, type project_skill_match, type project_skill_status,
 } from './project_skills.js';
+import { active_skill_status, every_skill_status } from './project_skills.js';
 import {
     code_callers, code_callees, code_impact, code_symbols_from_nodes, search_code_symbols,
     type project_code_impact, type project_code_relation, type project_code_symbol,
@@ -363,9 +364,11 @@ export class project_memory {
         return get_project_skill(this, project_id, skill_id);
     }
 
-    listSkills(project_id: string, statuses: ReadonlySet<project_skill_status>): Promise<project_skill[]> {
+    // A boolean is the include_archived flag of earlier releases: true lists every status, false active only.
+    listSkills(project_id: string, statuses: ReadonlySet<project_skill_status> | boolean = false): Promise<project_skill[]> {
         this.state(project_id);
-        return list_project_skills(this, project_id, statuses);
+        const wanted = statuses === true ? every_skill_status : statuses === false ? active_skill_status : statuses;
+        return list_project_skills(this, project_id, wanted);
     }
 
     matchSkills(project_id: string, query: string, agent_id?: string, limit = 5): Promise<project_skill_match[]> {
@@ -700,7 +703,7 @@ export const getProjectDecisions = (manager: project_memory, project_id: string)
 export const getProjectTasks = (manager: project_memory, project_id: string) => manager.getProjectTasks(project_id);
 export const createProjectSkill = (manager: project_memory, project_id: string, input: project_skill_input) => manager.createSkill(project_id, input);
 export const getProjectSkill = (manager: project_memory, project_id: string, skill_id: string) => manager.getSkill(project_id, skill_id);
-export const listProjectSkills = (manager: project_memory, project_id: string, statuses: ReadonlySet<project_skill_status>) => manager.listSkills(project_id, statuses);
+export const listProjectSkills = (manager: project_memory, project_id: string, statuses?: ReadonlySet<project_skill_status> | boolean) => manager.listSkills(project_id, statuses);
 export const matchProjectSkills = (manager: project_memory, project_id: string, query: string, agent_id?: string, limit?: number) => manager.matchSkills(project_id, query, agent_id, limit);
 export const bindProjectSkill = (manager: project_memory, project_id: string, skill_id: string, agent_ids: string[], at?: number) => manager.bindSkill(project_id, skill_id, agent_ids, at);
 export const archiveProjectSkill = (manager: project_memory, project_id: string, skill_id: string, at?: number) => manager.archiveSkill(project_id, skill_id, at);

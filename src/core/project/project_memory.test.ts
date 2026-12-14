@@ -24,7 +24,7 @@ import type { SourceDocument } from '../connectors/source_document.js';
 import { createMemory, type long_memory } from '../create_memory.js';
 import { count_tokens } from '../recall/context_builder.js';
 import type { memory_asset_input } from './project_assets.js';
-import { project_memory } from './project_memory.js';
+import { listProjectSkills, project_memory } from './project_memory.js';
 import { every_skill_status, type project_skill_input } from './project_skills.js';
 import { project_state, type project_event } from './project_state.js';
 
@@ -989,5 +989,22 @@ test('conflict reports paginate compact entries while preserving the total count
     assert.equal(second.conflicts.length, 1);
     assert.notEqual(first.conflicts[0].edge_id, second.conflicts[0].edge_id);
     assert.equal(first.conflicts[0].text_a, null);
+    await memory.close();
+});
+
+test('listProjectSkills still takes the include_archived flag of earlier releases', async () => {
+    const memory = createMemory({ store: 'memory' });
+    const config = { tenant_id: 'default', project_id: 'release', name: 'Release' };
+    const manager = new project_memory({ memory, ...config });
+    await manager.createProject(config);
+    const skill = { name: 'Release checklist', description: 'Steps before a release.', instructions: ['Tag the build.'], triggers: ['release'] };
+    const proposed = await manager.createSkill('release', { ...skill, skill_id: 'skill:proposed' });
+    const archived = await manager.createSkill('release', { ...skill, skill_id: 'skill:archived' });
+    await manager.archiveSkill('release', archived.skill_id);
+    const ids = async (statuses?: Parameters<typeof listProjectSkills>[2]) => (await listProjectSkills(manager, 'release', statuses)).map((item) => item.skill_id).sort();
+    assert.deepEqual(await ids(), []);
+    assert.deepEqual(await ids(false), []);
+    assert.deepEqual(await ids(true), [archived.skill_id, proposed.skill_id].sort());
+    assert.deepEqual(await ids(new Set(['proposed'])), [proposed.skill_id]);
     await memory.close();
 });

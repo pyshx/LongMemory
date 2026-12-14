@@ -97,7 +97,15 @@ const verdict_limit = 4096;
 export const key_verifier = (key: installed_key): approval_verifier => {
     const verdicts = new Map<string, verified_approval | null>();
     const decide = (payload: approval_payload, signature: stored_signature, message: string): verified_approval | null => {
-        if (!verify('sha256', Buffer.from(message, 'utf8'), { key: key.public_key, dsaEncoding: 'der' }, Buffer.from(signature.der_base64, 'base64'))) return null;
+        let valid: boolean;
+        try {
+            valid = verify('sha256', Buffer.from(message, 'utf8'), { key: key.public_key, dsaEncoding: 'der' }, Buffer.from(signature.der_base64, 'base64'));
+        } catch (error) {
+            // engines allows Node >=20, where OpenSSL may throw on a malformed stored signature instead of returning false.
+            if (/^ERR_(OSSL|CRYPTO)_/.test(String((error as NodeJS.ErrnoException | null)?.code ?? ''))) return null;
+            throw error;
+        }
+        if (!valid) return null;
         return Object.freeze({ [verified]: true as const, key_id: key.key_id, payload: Object.freeze({ ...payload, agents: Object.freeze([...payload.agents]) }) });
     };
     const verify_message = (payload: approval_payload, signature: stored_signature): verified_approval | null => {

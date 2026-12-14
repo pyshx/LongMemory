@@ -22,76 +22,82 @@ import package_json from '../../package.json' with { type: 'json' };
 
 type cli_command_loader = () => Promise<cli_command>;
 
-const commands = new Map<string, cli_command_loader>([
-    ['init', async () => (await import('./commands/init.js')).init_command],
-    ['status', async () => (await import('./commands/status.js')).status_command],
-    ['doctor', async () => (await import('./commands/doctor.js')).doctor_command],
-    ['serve', async () => (await import('./commands/serve.js')).serve_command],
-    ['mcp', async () => (await import('./commands/mcp.js')).mcp_command],
-    ['ingest', async () => (await import('./commands/ingest.js')).ingest_command],
-    ['recall', async () => (await import('./commands/recall.js')).recall_command],
-    ['explain', async () => (await import('./commands/explain.js')).explain_command],
-    ['timeline', async () => (await import('./commands/timeline.js')).timeline_command],
-    ['memory:list', async () => (await import('./commands/memory/list.js')).memory_list_command],
-    ['maintenance:decay', async () => (await import('./commands/maintenance/decay.js')).maintenance_decay_command],
-    ['maintenance:reinforce', async () => (await import('./commands/maintenance/reinforce.js')).maintenance_reinforce_command],
-    ['bench', async () => (await import('./commands/bench.js')).bench_command],
-    ['project:init', async () => (await import('./commands/project/init.js')).project_init_command],
-    ['project:context', async () => (await import('./commands/project/context.js')).project_context_command],
-    ['project:handoff', async () => (await import('./commands/project/handoff.js')).project_handoff_command],
-    ['project:decisions', async () => (await import('./commands/project/decisions.js')).project_decisions_command],
-    ['project:tasks', async () => (await import('./commands/project/tasks.js')).project_tasks_command],
-    ['project:conflicts', async () => (await import('./commands/project/conflicts.js')).project_conflicts_command],
-    ['skill:create', async () => (await import('./commands/skill/create.js')).skill_create_command],
-    ['skill:list', async () => (await import('./commands/skill/list.js')).skill_list_command],
-    ['skill:match', async () => (await import('./commands/skill/match.js')).skill_match_command],
-    ['skill:bind', async () => (await import('./commands/skill/bind.js')).skill_bind_command],
-    ['skill:archive', async () => (await import('./commands/skill/archive.js')).skill_archive_command],
-    ['skill:approve', async () => (await import('./commands/skill/approve.js')).skill_approve_command],
-    ['skill:reject', async () => (await import('./commands/skill/reject.js')).skill_reject_command],
-    ['approval:pubkey', async () => (await import('./commands/approval/pubkey.js')).approval_pubkey_command],
-    ['approval:install-key', async () => (await import('./commands/approval/install_key.js')).approval_install_key_command],
-    ['code:search', async () => (await import('./commands/code/search.js')).code_search_command],
-    ['code:callers', async () => (await import('./commands/code/callers.js')).code_callers_command],
-    ['code:callees', async () => (await import('./commands/code/callees.js')).code_callees_command],
-    ['code:impact', async () => (await import('./commands/code/impact.js')).code_impact_command],
-    ['session:import', async () => (await import('./commands/session/import.js')).session_import_command],
-    ['session:list', async () => (await import('./commands/session/list.js')).session_list_command],
-    ['session:discover', async () => (await import('./commands/session/discover.js')).session_discover_command],
-    ['session:wiki', async () => (await import('./commands/session/wiki.js')).session_wiki_command],
-    ['asset:register', async () => (await import('./commands/asset/register.js')).asset_register_command],
-    ['asset:govern', async () => (await import('./commands/asset/govern.js')).asset_govern_command],
-    ['asset:list', async () => (await import('./commands/asset/list.js')).asset_list_command],
-    ['asset:loadout', async () => (await import('./commands/asset/loadout.js')).asset_loadout_command],
-    ['connectors:list', async () => (await import('./commands/connectors/list.js')).connectors_list_command],
-    ['connectors:add', async () => (await import('./commands/connectors/add.js')).connectors_add_command],
-    ['connectors:sync', async () => (await import('./commands/connectors/sync.js')).connectors_sync_command],
-    ['connectors:status', async () => (await import('./commands/connectors/status.js')).connectors_status_command],
-    ['auth:init', async () => (await import('./commands/auth/init.js')).auth_init_command],
-    ['auth:login', async () => (await import('./commands/auth/login.js')).auth_login_command],
-    ['auth:status', async () => (await import('./commands/auth/status.js')).auth_status_command],
-    ['auth:logout', async () => (await import('./commands/auth/logout.js')).auth_logout_command],
-    ['users:create', async () => (await import('./commands/users/create.js')).users_create_command],
-    ['users:list', async () => (await import('./commands/users/list.js')).users_list_command],
-    ['users:disable', async () => (await import('./commands/users/disable.js')).users_disable_command],
-    ['teams:create', async () => (await import('./commands/teams/create.js')).teams_create_command],
-    ['teams:list', async () => (await import('./commands/teams/list.js')).teams_list_command],
-    ['teams:add', async () => (await import('./commands/teams/add.js')).teams_add_command],
-    ['teams:remove', async () => (await import('./commands/teams/remove.js')).teams_remove_command],
-    ['teams:disable', async () => (await import('./commands/teams/disable.js')).teams_disable_command],
-    ['tokens:create', async () => (await import('./commands/tokens/create.js')).tokens_create_command],
-    ['tokens:list', async () => (await import('./commands/tokens/list.js')).tokens_list_command],
-    ['tokens:revoke', async () => (await import('./commands/tokens/revoke.js')).tokens_revoke_command],
-    ['spaces:list', async () => (await import('./commands/spaces/list.js')).spaces_list_command],
-    ['agent:preflight', async () => (await import('./commands/agent/preflight.js')).agent_preflight_command],
-    ['agent:context', async () => (await import('./commands/agent/context.js')).agent_context_command],
-    ['agent:after-run', async () => (await import('./commands/agent/after_run.js')).agent_after_run_command],
-    ['agent:remember-failure', async () => (await import('./commands/agent/remember_failure.js')).agent_remember_failure_command],
-    ['agent:manifest', async () => (await import('./commands/agent/manifest.js')).agent_manifest_command],
-    ['detect', async () => (await import('./commands/porter/detect.js')).detect_command],
-    ['port', async () => (await import('./commands/porter/port.js')).port_command],
-    ['verify', async () => (await import('./commands/porter/verify.js')).verify_command],
-    ['tui', async () => (await import('./commands/porter/tui.js')).tui_command],
+/**
+ * A command's output is enveloped as stored text unless its entry is `plain`: a plain command
+ * prints no stored text. stored_text_commands.test.ts walks every command here and holds each to that.
+ */
+type cli_entry = { load: cli_command_loader; plain?: true };
+
+const commands = new Map<string, cli_entry>([
+    ['init', { load: async () => (await import('./commands/init.js')).init_command, plain: true }],
+    ['status', { load: async () => (await import('./commands/status.js')).status_command }],
+    ['doctor', { load: async () => (await import('./commands/doctor.js')).doctor_command, plain: true }],
+    ['serve', { load: async () => (await import('./commands/serve.js')).serve_command, plain: true }],
+    ['mcp', { load: async () => (await import('./commands/mcp.js')).mcp_command, plain: true }],
+    ['ingest', { load: async () => (await import('./commands/ingest.js')).ingest_command }],
+    ['recall', { load: async () => (await import('./commands/recall.js')).recall_command }],
+    ['explain', { load: async () => (await import('./commands/explain.js')).explain_command }],
+    ['timeline', { load: async () => (await import('./commands/timeline.js')).timeline_command }],
+    ['memory:list', { load: async () => (await import('./commands/memory/list.js')).memory_list_command }],
+    ['maintenance:decay', { load: async () => (await import('./commands/maintenance/decay.js')).maintenance_decay_command }],
+    ['maintenance:reinforce', { load: async () => (await import('./commands/maintenance/reinforce.js')).maintenance_reinforce_command }],
+    ['bench', { load: async () => (await import('./commands/bench.js')).bench_command, plain: true }],
+    ['project:init', { load: async () => (await import('./commands/project/init.js')).project_init_command }],
+    ['project:context', { load: async () => (await import('./commands/project/context.js')).project_context_command }],
+    ['project:handoff', { load: async () => (await import('./commands/project/handoff.js')).project_handoff_command }],
+    ['project:decisions', { load: async () => (await import('./commands/project/decisions.js')).project_decisions_command }],
+    ['project:tasks', { load: async () => (await import('./commands/project/tasks.js')).project_tasks_command }],
+    ['project:conflicts', { load: async () => (await import('./commands/project/conflicts.js')).project_conflicts_command }],
+    ['skill:create', { load: async () => (await import('./commands/skill/create.js')).skill_create_command }],
+    ['skill:list', { load: async () => (await import('./commands/skill/list.js')).skill_list_command }],
+    ['skill:match', { load: async () => (await import('./commands/skill/match.js')).skill_match_command }],
+    ['skill:bind', { load: async () => (await import('./commands/skill/bind.js')).skill_bind_command }],
+    ['skill:archive', { load: async () => (await import('./commands/skill/archive.js')).skill_archive_command }],
+    ['skill:approve', { load: async () => (await import('./commands/skill/approve.js')).skill_approve_command }],
+    ['skill:reject', { load: async () => (await import('./commands/skill/reject.js')).skill_reject_command }],
+    ['approval:pubkey', { load: async () => (await import('./commands/approval/pubkey.js')).approval_pubkey_command }],
+    ['approval:install-key', { load: async () => (await import('./commands/approval/install_key.js')).approval_install_key_command }],
+    ['code:search', { load: async () => (await import('./commands/code/search.js')).code_search_command }],
+    ['code:callers', { load: async () => (await import('./commands/code/callers.js')).code_callers_command }],
+    ['code:callees', { load: async () => (await import('./commands/code/callees.js')).code_callees_command }],
+    ['code:impact', { load: async () => (await import('./commands/code/impact.js')).code_impact_command }],
+    ['session:import', { load: async () => (await import('./commands/session/import.js')).session_import_command }],
+    ['session:list', { load: async () => (await import('./commands/session/list.js')).session_list_command }],
+    ['session:discover', { load: async () => (await import('./commands/session/discover.js')).session_discover_command }],
+    ['session:wiki', { load: async () => (await import('./commands/session/wiki.js')).session_wiki_command }],
+    ['asset:register', { load: async () => (await import('./commands/asset/register.js')).asset_register_command }],
+    ['asset:govern', { load: async () => (await import('./commands/asset/govern.js')).asset_govern_command }],
+    ['asset:list', { load: async () => (await import('./commands/asset/list.js')).asset_list_command }],
+    ['asset:loadout', { load: async () => (await import('./commands/asset/loadout.js')).asset_loadout_command }],
+    ['connectors:list', { load: async () => (await import('./commands/connectors/list.js')).connectors_list_command }],
+    ['connectors:add', { load: async () => (await import('./commands/connectors/add.js')).connectors_add_command }],
+    ['connectors:sync', { load: async () => (await import('./commands/connectors/sync.js')).connectors_sync_command }],
+    ['connectors:status', { load: async () => (await import('./commands/connectors/status.js')).connectors_status_command }],
+    ['auth:init', { load: async () => (await import('./commands/auth/init.js')).auth_init_command, plain: true }],
+    ['auth:login', { load: async () => (await import('./commands/auth/login.js')).auth_login_command, plain: true }],
+    ['auth:status', { load: async () => (await import('./commands/auth/status.js')).auth_status_command, plain: true }],
+    ['auth:logout', { load: async () => (await import('./commands/auth/logout.js')).auth_logout_command, plain: true }],
+    ['users:create', { load: async () => (await import('./commands/users/create.js')).users_create_command }],
+    ['users:list', { load: async () => (await import('./commands/users/list.js')).users_list_command }],
+    ['users:disable', { load: async () => (await import('./commands/users/disable.js')).users_disable_command }],
+    ['teams:create', { load: async () => (await import('./commands/teams/create.js')).teams_create_command }],
+    ['teams:list', { load: async () => (await import('./commands/teams/list.js')).teams_list_command }],
+    ['teams:add', { load: async () => (await import('./commands/teams/add.js')).teams_add_command }],
+    ['teams:remove', { load: async () => (await import('./commands/teams/remove.js')).teams_remove_command }],
+    ['teams:disable', { load: async () => (await import('./commands/teams/disable.js')).teams_disable_command }],
+    ['tokens:create', { load: async () => (await import('./commands/tokens/create.js')).tokens_create_command }],
+    ['tokens:list', { load: async () => (await import('./commands/tokens/list.js')).tokens_list_command }],
+    ['tokens:revoke', { load: async () => (await import('./commands/tokens/revoke.js')).tokens_revoke_command }],
+    ['spaces:list', { load: async () => (await import('./commands/spaces/list.js')).spaces_list_command }],
+    ['agent:preflight', { load: async () => (await import('./commands/agent/preflight.js')).agent_preflight_command }],
+    ['agent:context', { load: async () => (await import('./commands/agent/context.js')).agent_context_command }],
+    ['agent:after-run', { load: async () => (await import('./commands/agent/after_run.js')).agent_after_run_command }],
+    ['agent:remember-failure', { load: async () => (await import('./commands/agent/remember_failure.js')).agent_remember_failure_command }],
+    ['agent:manifest', { load: async () => (await import('./commands/agent/manifest.js')).agent_manifest_command }],
+    ['detect', { load: async () => (await import('./commands/porter/detect.js')).detect_command }],
+    ['port', { load: async () => (await import('./commands/porter/port.js')).port_command }],
+    ['verify', { load: async () => (await import('./commands/porter/verify.js')).verify_command }],
+    ['tui', { load: async () => (await import('./commands/porter/tui.js')).tui_command, plain: true }],
 ]);
 
 const help = {
@@ -136,7 +142,9 @@ export async function run_cli_app(argv = process.argv.slice(2), env: NodeJS.Proc
     let context: ReturnType<typeof create_cli_context> | null = null;
     try {
         const args = parse_argv(resolve_cli_argv(argv, io.terminal ?? Boolean(process.stdout.isTTY)));
-        context = create_cli_context(args, env, io);
+        const entry = commands.get(args.command);
+        const help_or_version = ['help', 'version'].includes(args.command) || args.flags.has('help') || args.flags.has('version');
+        context = create_cli_context(args, env, io, !help_or_version && entry?.plain !== true);
         if (args.command === 'version' || args.flags.has('version')) {
             emit(context, { ok: true, name: package_json.name, version: package_json.version }, () => `longmemory ${package_json.version}`);
             return context.exit_code;
@@ -145,10 +153,9 @@ export async function run_cli_app(argv = process.argv.slice(2), env: NodeJS.Proc
             emit(context, help, () => human_help(context!));
             return context.exit_code;
         }
-        const load_command = commands.get(args.command);
-        if (!load_command) throw new cli_error('unknown_command', `Unknown command: ${args.command}`, exit_codes.validation, { commands: [...commands.keys()] }, 'longmemory help', 'Choose a registered command.');
+        if (!entry) throw new cli_error('unknown_command', `Unknown command: ${args.command}`, exit_codes.validation, { commands: [...commands.keys()] }, 'longmemory help', 'Choose a registered command.');
         if (context.human && !context.silent && args.command !== 'mcp' && args.command !== 'tui') io.stdout(banner(context));
-        const command = await load_command();
+        const command = await entry.load();
         await command(context);
         return context.exit_code;
     } catch (error) {
@@ -159,5 +166,5 @@ export async function run_cli_app(argv = process.argv.slice(2), env: NodeJS.Proc
     }
 }
 
-export const registered_commands = () => [...commands.keys()];
-export const register_cli_command = (name: string, command: cli_command) => commands.set(name, async () => command);
+export const registered_commands = () => [...commands].map(([name, { plain }]) => ({ name, plain: plain === true }));
+export const register_cli_command = (name: string, command: cli_command) => commands.set(name, { load: async () => command });

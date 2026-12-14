@@ -32,6 +32,8 @@ export type cli_context = {
     project_name: string; user_id: string; json: boolean; human: boolean; color: boolean; colors: cli_colors;
     silent: boolean; interactive: boolean; token_budget: number; dry_run: boolean; terminal_width: number; is_tty: boolean;
     pretty: boolean; compact: boolean; debug: boolean; jsonl: boolean; exit_code: number;
+    /** Whether the command's output may hold stored text, so emit wraps it in an envelope. */
+    stored_text: boolean;
 };
 
 export const default_io = (): cli_io => ({
@@ -40,7 +42,7 @@ export const default_io = (): cli_io => ({
     terminal: Boolean(process.stdout.isTTY),
 });
 
-export function create_cli_context(args: parsed_cli, env: NodeJS.ProcessEnv, io: cli_io): cli_context {
+export function create_cli_context(args: parsed_cli, env: NodeJS.ProcessEnv, io: cli_io, stored_text = true): cli_context {
     const config = resolved_config(args, env);
     const is_tty = io.terminal ?? Boolean(process.stdout.isTTY);
     const jsonl = has_flag(args, 'jsonl');
@@ -51,7 +53,7 @@ export function create_cli_context(args: parsed_cli, env: NodeJS.ProcessEnv, io:
         silent: has_flag(args, 'silent'), interactive: has_flag(args, 'interactive') && is_tty,
         token_budget: config.token_budget, dry_run: has_flag(args, 'dry-run'), terminal_width: detect_width(), is_tty,
         pretty: has_flag(args, 'pretty') && !has_flag(args, 'compact'), compact: has_flag(args, 'compact'), debug: has_flag(args, 'debug'), jsonl,
-        exit_code: exit_codes.success,
+        exit_code: exit_codes.success, stored_text,
     };
 }
 

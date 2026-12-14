@@ -25,14 +25,7 @@ export function banner(context: cli_context): string {
     ].join('\n');
 }
 
-const commands_without_stored_text: ReadonlySet<string> = new Set([
-    'help', 'version', 'doctor', 'init', 'serve', 'mcp', 'bench', 'tui', 'auth:init', 'auth:login', 'auth:status', 'auth:logout',
-]);
-
-const prints_stored_text = (context: cli_context): boolean =>
-    !context.args.flags.has('version') && !context.args.flags.has('help') && !commands_without_stored_text.has(context.args.command);
-
-const render = (context: cli_context, value: unknown): string => prints_stored_text(context)
+const render = (context: cli_context, value: unknown): string => context.stored_text
     ? envelope_json(stable_value(value), undefined, context.pretty ? 2 : 0)
     : render_json(value, context.pretty);
 
@@ -42,7 +35,7 @@ export function emit(context: cli_context, value: unknown, human: () => string):
         return;
     }
     if (context.json) context.io.stdout(render(context, value));
-    else context.io.stdout(prints_stored_text(context) ? envelope_text(human()) : human());
+    else context.io.stdout(context.stored_text ? envelope_text(human()) : human());
 }
 
 export const section = (context: cli_context, title: string, content: string) => `${context.colors.title(title)}\n${content.split('\n').map((line) => `  ${line}`).join('\n')}`;

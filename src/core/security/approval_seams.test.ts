@@ -47,7 +47,7 @@ test('only CLI commands behind the operator approval call approveChange, and MCP
     assert.deepEqual(users_of(/\.approveChange\s*\(|approveProjectChange\s*\(/).filter((path) => path !== 'core/project/project_memory.ts'),
         ['cli/commands/asset/common.ts', 'cli/commands/skill/approve.ts', 'cli/commands/skill/bind.ts']);
     assert.deepEqual(users_of(/\bopen_operator\s*\(/), [
-        'cli/commands/asset/common.ts', 'cli/commands/session/wiki.ts', 'cli/commands/skill/approve.ts', 'cli/commands/skill/bind.ts',
+        'cli/commands/asset/common.ts', 'cli/commands/skill/approve.ts', 'cli/commands/skill/bind.ts',
     ]);
     assert.deepEqual(users_of(/approveChange|open_operator|asset_signer/).filter((path) => path.startsWith('mcp/') || path.startsWith('server/')), []);
 });

@@ -17,7 +17,7 @@ import type { memory_asset_input, memory_asset_status } from '../../../core/proj
 import type { cli_command } from '../../context/cli_context.js';
 import { command_flags, flag, list_flag, positional, require_value, with_project } from '../../context/cli_context.js';
 import { emit } from '../../output/pretty.js';
-import { asset_signer, binding_flags, json_object, write_asset, type asset_write } from './common.js';
+import { asset_signer, binding_flags, direct_binding, json_object, write_asset, type asset_write } from './common.js';
 
 export const asset_govern_command: cli_command = async (context) => {
     command_flags(context, ['patch-json', 'status', 'visibility', 'teams', 'labels', 'agents', 'tasks', 'frameworks', 'mode', 'priority', 'created-by']);
@@ -32,7 +32,7 @@ export const asset_govern_command: cli_command = async (context) => {
         bindings: binding_flags(context).length ? binding_flags(context) : structured.bindings,
     };
     const write: asset_write = { op: 'govern', asset_id, patch, status };
-    const sign = asset_signer('asset govern --status approved', write);
+    const sign = asset_signer('asset govern --status approved', status, direct_binding(patch.bindings));
     const { asset, unchanged } = await with_project(context, (project) => write_asset(project, context.project_id, write, sign));
     emit(context, { ok: true, project_id: context.project_id, unchanged, asset }, () => `Governed ${asset.name} v${asset.version} · ${asset.status}`);
 };

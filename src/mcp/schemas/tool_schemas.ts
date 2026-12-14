@@ -13,9 +13,11 @@
  */
 
 
+import { max_memory_text_chars } from '../../core/security/limits.js';
 import * as z from 'zod/v4';
 
 const optional_text = z.string().trim().min(1).optional();
+const memory_text = z.string().trim().min(1).max(max_memory_text_chars);
 const project_id = optional_text.describe('Project scope; omitted to use the server project');
 const token_budget = z.number().int().min(64).max(32_768).optional();
 const space = z.string().trim().min(1).optional()
@@ -72,7 +74,7 @@ export const ingest_schema = {
     space,
     project_id,
     user_id: optional_text,
-    text: z.string().trim().min(1),
+    text: memory_text,
     source: z.string().trim().min(1),
     source_ref: optional_text,
     memory_type: optional_text,
@@ -82,8 +84,8 @@ export const ingest_schema = {
 export const remember_decision_schema = {
     space,
     project_id: z.string().trim().min(1),
-    decision: z.string().trim().min(1),
-    reason: z.string().trim().min(1),
+    decision: memory_text,
+    reason: memory_text,
     alternatives_rejected: z.array(z.string().trim().min(1)).max(50).optional(),
     files_affected: z.array(z.string().trim().min(1)).max(100).optional(),
     source_ref: optional_text,
@@ -92,9 +94,9 @@ export const remember_decision_schema = {
 export const update_task_state_schema = {
     space,
     project_id: z.string().trim().min(1),
-    task: z.string().trim().min(1),
+    task: memory_text,
     status: z.enum(['open', 'blocked', 'completed', 'stale', 'active', 'resolved']),
-    what_changed: optional_text,
+    what_changed: memory_text.optional(),
     files_touched: z.array(z.string().trim().min(1)).max(100).optional(),
     errors_seen: z.array(z.string().trim().min(1)).max(100).optional(),
     next_steps: z.array(z.string().trim().min(1)).max(100).optional(),

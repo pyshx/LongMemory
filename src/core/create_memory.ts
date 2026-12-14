@@ -13,6 +13,7 @@
  */
 
 
+import { assert_memory_text_size } from './security/limits.js';
 import { IngestEngine, IngestTransaction, sketch_operations_for, type IngestResult, type MemoryEvent } from './engine/index.js';
 import { EdgeContext } from './edges/edge_context.js';
 import { insert_edge } from './edges/edge_runtime.js';
@@ -387,6 +388,7 @@ export function create_memory(config: memory_config = {}): long_memory {
     const api: long_memory = {
         async ingest(event) {
             ensure_open();
+            assert_memory_text_size(event.text);
             const language = event.language ?? detect_language(event.text).language ?? cfg.default_language;
             let translated_text = event.translated_text ?? null;
             let translation_provenance = event.translation_provenance ?? null;

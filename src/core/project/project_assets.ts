@@ -140,6 +140,26 @@ const transitions: Record<memory_asset_status, ReadonlySet<memory_asset_status>>
     failed: new Set(['draft', 'candidate', 'failed', 'archived']),
 };
 
+export type asset_change = {
+    action: 'register' | 'govern';
+    status?: memory_asset_status;
+    type?: memory_asset_type;
+    bindings?: readonly Pick<memory_asset_binding, 'injection_mode'>[];
+};
+
+// Approved assets and directly injected skills reach agents as working context, so only an
+// operator at a terminal may create either. Returns why a change needs the operator, or null.
+export const operator_only_reason = (prior: memory_asset | null, change: asset_change): string | null => {
+    if (change.status === 'approved') return 'only the operator can approve an asset';
+    if ((change.type ?? prior?.type) === 'skill' && change.bindings?.some((binding) => binding.injection_mode === 'direct')) {
+        return 'only the operator can bind a skill asset for direct injection';
+    }
+    if (change.action === 'register' && prior?.status === 'approved' && change.status === undefined) {
+        return 'only the operator can replace an approved asset; register it with a status such as candidate to propose a new version';
+    }
+    return null;
+};
+
 const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 const clean_strings = (values: string[] = []): string[] => [...new Set(values.map((value) => value.trim()).filter(Boolean))];

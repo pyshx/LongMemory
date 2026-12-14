@@ -26,6 +26,11 @@ export const json_object = <T extends Record<string, unknown>>(raw: string | und
     } catch (error) { throw new Error(`--${name} must be a JSON object: ${error instanceof Error ? error.message : String(error)}`); }
 };
 
+// Agents run the CLI without a terminal, so a terminal is what marks the operator here.
+export const assert_operator_change = (reason: string | null): void => {
+    if (reason && !(process.stdin.isTTY && process.stdout.isTTY)) throw new Error(`${reason}; run this command at an interactive terminal`);
+};
+
 export const binding_flags = (context: cli_context): memory_asset_binding[] => {
     const mode = (flag(context, 'mode') ?? 'reference') as memory_asset_binding['injection_mode'];
     const priority = Number(flag(context, 'priority') ?? 0.5);

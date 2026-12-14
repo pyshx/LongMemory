@@ -13,7 +13,7 @@
 */
 
 import type { McpServer as mcp_server_sdk } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { memory_asset_input } from '../../core/project/project_assets.js';
+import { operator_only_reason, type memory_asset_input } from '../../core/project/project_assets.js';
 import type { mcp_runtime } from '../runtime.js';
 import { manage_asset_schema } from '../schemas/tool_schemas.js';
 import { assert_write_allowed, resolve_project } from '../security/permissions.js';
@@ -22,6 +22,10 @@ import { run_audited_tool } from './common.js';
 const required = (value: string | undefined, name: string): string => {
     if (!value) throw new Error(`${name} is required for this asset action`);
     return value;
+};
+
+const refuse_operator_only = (reason: string | null): void => {
+    if (reason) throw new Error(`permission denied: ${reason}; run it from the longmemory CLI at a terminal`);
 };
 
 export function register_manage_asset_tool(server: mcp_server_sdk, runtime: mcp_runtime): void {
@@ -37,6 +41,7 @@ export function register_manage_asset_tool(server: mcp_server_sdk, runtime: mcp_
         const manager = await child.project(project_id, { create: true });
         if (input.action === 'govern') {
             const asset_id = required(input.asset_id, 'asset_id');
+            refuse_operator_only(operator_only_reason(await manager.getAsset(project_id, asset_id), { ...input, action: 'govern' }));
             const decision = await manager.decideAssetAccess(project_id, asset_id, { user_id: child.access.user_id, team_ids: [...child.access.team_ids], roles: [...child.access.roles], agent_id: child.access.agent_id ?? undefined, framework: child.access.framework ?? undefined }, 'manage');
             if (!decision.allowed) throw new Error(`permission denied for asset ${asset_id}: ${decision.reason}`);
             const asset = await manager.governAsset(project_id, asset_id, {
@@ -48,6 +53,7 @@ export function register_manage_asset_tool(server: mcp_server_sdk, runtime: mcp_
             });
             return { project_id, action: input.action, asset, space: space.id, space_label: space.label };
         }
+        refuse_operator_only(operator_only_reason(input.asset_id ? await manager.getAsset(project_id, input.asset_id) : null, { ...input, action: 'register' }));
         const asset = await manager.registerAsset(project_id, {
             asset_id: input.asset_id, type: input.type as memory_asset_input['type'], name: required(input.name, 'name'),
             description: required(input.description, 'description'), owner_id: child.access.user_id,

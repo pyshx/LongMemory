@@ -13,11 +13,11 @@
  */
 
 
-import type { memory_asset_input } from '../../../core/project/project_assets.js';
+import { operator_only_reason, type memory_asset_input } from '../../../core/project/project_assets.js';
 import type { cli_command } from '../../context/cli_context.js';
 import { command_flags, flag, list_flag, require_value, with_project } from '../../context/cli_context.js';
 import { emit } from '../../output/pretty.js';
-import { binding_flags, json_object } from './common.js';
+import { assert_operator_change, binding_flags, json_object } from './common.js';
 
 export const asset_register_command: cli_command = async (context) => {
     command_flags(context, ['input-json', 'id', 'type', 'name', 'description', 'owner', 'source-type', 'source-ref', 'content-ref', 'status', 'visibility', 'teams', 'labels', 'agents', 'tasks', 'frameworks', 'mode', 'priority', 'created-by']);
@@ -38,6 +38,9 @@ export const asset_register_command: cli_command = async (context) => {
         labels: list_flag(context, 'labels').length ? list_flag(context, 'labels') : structured.labels,
         bindings: binding_flags(context).length ? binding_flags(context) : structured.bindings,
     };
-    const asset = await with_project(context, (project) => project.registerAsset(context.project_id, input));
+    const asset = await with_project(context, async (project) => {
+        assert_operator_change(operator_only_reason(input.asset_id ? await project.getAsset(context.project_id, input.asset_id) : null, { ...input, action: 'register' }));
+        return project.registerAsset(context.project_id, input);
+    });
     emit(context, { ok: true, project_id: context.project_id, asset }, () => `Registered ${asset.type} ${asset.name} v${asset.version}`);
 };

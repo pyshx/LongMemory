@@ -13,11 +13,11 @@
  */
 
 
-import type { memory_asset_input } from '../../../core/project/project_assets.js';
+import { operator_only_reason, type memory_asset_input } from '../../../core/project/project_assets.js';
 import type { cli_command } from '../../context/cli_context.js';
 import { command_flags, flag, list_flag, positional, require_value, with_project } from '../../context/cli_context.js';
 import { emit } from '../../output/pretty.js';
-import { binding_flags, json_object } from './common.js';
+import { assert_operator_change, binding_flags, json_object } from './common.js';
 
 export const asset_govern_command: cli_command = async (context) => {
     command_flags(context, ['patch-json', 'status', 'visibility', 'teams', 'labels', 'agents', 'tasks', 'frameworks', 'mode', 'priority', 'created-by']);
@@ -31,6 +31,9 @@ export const asset_govern_command: cli_command = async (context) => {
         labels: list_flag(context, 'labels').length ? list_flag(context, 'labels') : structured.labels,
         bindings: binding_flags(context).length ? binding_flags(context) : structured.bindings,
     };
-    const asset = await with_project(context, (project) => project.governAsset(context.project_id, asset_id, patch));
+    const asset = await with_project(context, async (project) => {
+        assert_operator_change(operator_only_reason(await project.getAsset(context.project_id, asset_id), { ...patch, action: 'govern' }));
+        return project.governAsset(context.project_id, asset_id, patch);
+    });
     emit(context, { ok: true, project_id: context.project_id, asset }, () => `Governed ${asset.name} v${asset.version} · ${asset.status}`);
 };

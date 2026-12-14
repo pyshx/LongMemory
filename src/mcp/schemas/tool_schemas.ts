@@ -18,6 +18,8 @@ import { max_memory_text_chars } from '../../core/security/limits.js';
 
 const optional_text = z.string().trim().min(1).optional();
 const memory_text = z.string().trim().min(1).max(max_memory_text_chars);
+const bounded_record = z.record(z.string(), z.unknown())
+    .refine((value) => JSON.stringify(value).length <= max_memory_text_chars, `must serialize to at most ${max_memory_text_chars} characters`);
 const project_id = optional_text.describe('Project scope; omitted to use the server project');
 const token_budget = z.number().int().min(64).max(32_768).optional();
 const space = z.string().trim().min(1).optional()
@@ -86,8 +88,8 @@ export const remember_decision_schema = {
     project_id: z.string().trim().min(1),
     decision: memory_text,
     reason: memory_text,
-    alternatives_rejected: z.array(z.string().trim().min(1)).max(50).optional(),
-    files_affected: z.array(z.string().trim().min(1)).max(100).optional(),
+    alternatives_rejected: z.array(memory_text).max(50).optional(),
+    files_affected: z.array(memory_text).max(100).optional(),
     source_ref: optional_text,
 };
 
@@ -97,9 +99,9 @@ export const update_task_state_schema = {
     task: memory_text,
     status: z.enum(['open', 'blocked', 'completed', 'stale', 'active', 'resolved']),
     what_changed: memory_text.optional(),
-    files_touched: z.array(z.string().trim().min(1)).max(100).optional(),
-    errors_seen: z.array(z.string().trim().min(1)).max(100).optional(),
-    next_steps: z.array(z.string().trim().min(1)).max(100).optional(),
+    files_touched: z.array(memory_text).max(100).optional(),
+    errors_seen: z.array(memory_text).max(100).optional(),
+    next_steps: z.array(memory_text).max(100).optional(),
 };
 
 export const explain_schema = {
@@ -171,6 +173,6 @@ export const manage_asset_schema = {
     team_ids: z.array(z.string().trim().min(1)).max(100).optional(), acl: z.array(asset_acl).max(200).optional(),
     bindings: z.array(asset_binding).max(200).optional(), confidence: z.number().min(0).max(1).optional(),
     expires_at: z.number().finite().optional(), labels: z.array(z.string().trim().min(1)).max(100).optional(),
-    payload: z.record(z.string(), z.unknown()).optional(), metadata: z.record(z.string(), z.unknown()).optional(),
+    payload: bounded_record.optional(), metadata: bounded_record.optional(),
 };
 

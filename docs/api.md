@@ -53,6 +53,8 @@ Successful responses use one envelope:
 }
 ```
 
+Every route except `GET /health`, `GET /v1/whoami`, `GET /v1/stats`, `GET /v1/runtime`, and `POST /v1/project/memory/manage` can return agent-written text, so its `data` is one string: a header that marks the block as stored data, then the result as JSON between one `<longmemory-data>` and `</longmemory-data>` pair. Less-than signs and their look-alikes inside the JSON are escaped as `\u` sequences, so `JSON.parse` of the text between the tags gives the result object. Treat a reply without exactly one pair as an error. The five routes named above return no stored text, and their `data` is the JSON object itself. The result shapes below describe the parsed object.
+
 Every response also includes a `Server-Timing` header. Errors do not expose stack traces or internal exception details:
 
 ```json
@@ -169,8 +171,6 @@ fit the requested `token_budget`.
 }
 ```
 
-Both routes return agent-written text, so `data` is one string: a header that marks the block as stored data, then the result as JSON between one `<longmemory-data>` and `</longmemory-data>` pair. Less-than signs and their look-alikes inside the JSON are escaped as `\u` sequences, so `JSON.parse` of the text between the tags gives the result object. Treat a reply without exactly one pair as an error.
-
 ## Manage project memory
 
 `POST /v1/project/memory/manage` requires a writable space and an existing
@@ -190,11 +190,12 @@ Returns the memory, incoming and outgoing executable edges, and its in-process i
 ## Worlds and entities
 
 ```http
+GET /v1/worlds
 GET /v1/worlds/:id
 GET /v1/entities/:id
 ```
 
-These routes return the public world or entity object and return a clean `404` when the identifier is unknown.
+`GET /v1/worlds` lists worlds and accepts `zone` (`endocortex`, `exocortex`, or `mixed`) and `limit`. The other two routes return the public world or entity object and return a clean `404` when the identifier is unknown.
 
 ## Timeline
 

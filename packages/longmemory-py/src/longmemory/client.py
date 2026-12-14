@@ -129,23 +129,23 @@ class LongMemory:
         identity = user_id or self.user_id
         if not identity:
             raise ValueError("user_id is required for ingest")
-        return self.request("POST", "/v1/ingest", body={"user_id": identity, "text": text, **fields})
+        return parse_enveloped_json(self.request("POST", "/v1/ingest", body={"user_id": identity, "text": text, **fields}))
 
     def recall(self, text: str, *, mode: str = "associative", **fields: Any) -> JsonObject:
         reply = self.request("POST", "/v1/recall", body={"text": text, "mode": mode, **fields})
         return parse_enveloped_json(reply)
 
     def explain(self, memory_id: str) -> JsonObject:
-        return self.request("GET", f"/v1/explain/{quote(memory_id, safe='')}")
+        return parse_enveloped_json(self.request("GET", f"/v1/explain/{quote(memory_id, safe='')}"))
 
     def worlds(self, *, zone: str | None = None, limit: int | None = None) -> list[JsonObject]:
-        return self.request("GET", "/v1/worlds", query={"zone": zone, "limit": limit})
+        return parse_enveloped_json(self.request("GET", "/v1/worlds", query={"zone": zone, "limit": limit}))
 
     def world(self, world_id: str) -> JsonObject:
-        return self.request("GET", f"/v1/worlds/{quote(world_id, safe='')}")
+        return parse_enveloped_json(self.request("GET", f"/v1/worlds/{quote(world_id, safe='')}"))
 
     def entity(self, entity_id: str) -> JsonObject:
-        return self.request("GET", f"/v1/entities/{quote(entity_id, safe='')}")
+        return parse_enveloped_json(self.request("GET", f"/v1/entities/{quote(entity_id, safe='')}"))
 
     def timeline(
         self,
@@ -157,7 +157,7 @@ class LongMemory:
         world_id: str | None = None,
         entity_names: Sequence[str] | None = None,
     ) -> JsonObject:
-        return self.request(
+        reply = self.request(
             "GET",
             "/v1/timeline",
             query={
@@ -169,6 +169,7 @@ class LongMemory:
                 "entity_names": entity_names,
             },
         )
+        return parse_enveloped_json(reply)
 
     def stats(self) -> JsonObject:
         return self.request("GET", "/v1/stats")

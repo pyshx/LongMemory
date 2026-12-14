@@ -8,7 +8,7 @@
 #  cavira oss (c) 2026  -  nullure (c) 2026
 #  ----------------------------------------------------------
 #  file  : packages/longmemory-py/tests/test_envelope.py
-#  usage : tests the stored-text envelope parser and the recall reply
+#  usage : tests the stored-text envelope parser and the client methods that read it
 
 import json
 import sys
@@ -50,6 +50,30 @@ class ParseEnvelopedJsonTest(unittest.TestCase):
             parse_enveloped_json({"items": []})
         with self.assertRaises(LongMemoryError):
             parse_enveloped_json(envelope("not json"))
+
+
+class StoredTextRoutesTest(unittest.TestCase):
+    """Every client method whose route returns stored text reads one envelope and refuses plain JSON."""
+
+    calls = {
+        "ingest": lambda client: client.ingest("note", user_id="u"),
+        "explain": lambda client: client.explain("m"),
+        "worlds": lambda client: client.worlds(),
+        "world": lambda client: client.world("w"),
+        "entity": lambda client: client.entity("e"),
+        "timeline": lambda client: client.timeline(),
+    }
+
+    def test_each_returns_the_parsed_result(self) -> None:
+        for name, call in self.calls.items():
+            with self.subTest(name), patch.object(LongMemory, "request", return_value=envelope('{"ok":true}')):
+                self.assertEqual(call(LongMemory()), {"ok": True})
+
+    def test_each_rejects_an_unenveloped_reply(self) -> None:
+        for name, call in self.calls.items():
+            with self.subTest(name), patch.object(LongMemory, "request", return_value={"ok": True}):
+                with self.assertRaises(LongMemoryError):
+                    call(LongMemory())
 
 
 class RecallTest(unittest.TestCase):

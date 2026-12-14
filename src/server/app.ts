@@ -57,9 +57,12 @@ export type route_context = {
 
 export type route_result = { status?: number; data: unknown };
 export type route_handler = (context: route_context) => Promise<route_result>;
-// A stored_text route returns agent-written text, so its data goes out as one enveloped string,
-// the same block an MCP tool reply carries.
-type route = { method: string; match(path: string): Record<string, string> | null; handler: route_handler; stored_text?: true };
+/**
+ * A route's data goes out as one enveloped string, the same block an MCP tool reply carries,
+ * unless the route is `plain`: a plain route returns no stored text. stored_text_routes.test.ts
+ * walks every route here and holds each to that.
+ */
+export type route = { method: string; path: string; handler: route_handler; plain?: true };
 export type server_options = { config?: server_config; memory?: long_memory };
 export type long_memory_app = {
     handler: RequestListener;
@@ -73,33 +76,37 @@ export type long_memory_app = {
     close(): Promise<void>;
 };
 
-const exact = (path: string) => (input: string) => input === path ? {} : null;
-const identified = (base: string) => (input: string) => {
-    const match = input.match(new RegExp(`^${base}/([^/]+)$`));
-    if (!match) return null;
+export const routes: readonly route[] = [
+    { method: 'GET', path: '/health', handler: health_route, plain: true },
+    { method: 'GET', path: '/v1/whoami', handler: whoami_route, plain: true },
+    { method: 'POST', path: '/v1/ingest', handler: ingest_route },
+    { method: 'POST', path: '/v1/recall', handler: recall_route },
+    { method: 'POST', path: '/v1/project/context', handler: project_context_route },
+    { method: 'POST', path: '/v1/project/memory/manage', handler: manage_project_memory_route, plain: true },
+    { method: 'GET', path: '/v1/explain/:id', handler: explain_route },
+    { method: 'GET', path: '/v1/worlds', handler: worlds_list_route },
+    { method: 'GET', path: '/v1/worlds/:id', handler: worlds_route },
+    { method: 'GET', path: '/v1/entities/:id', handler: entities_route },
+    { method: 'GET', path: '/v1/timeline', handler: timeline_route },
+    { method: 'GET', path: '/v1/stats', handler: stats_route, plain: true },
+    { method: 'GET', path: '/v1/runtime', handler: runtime_route, plain: true },
+];
+
+const route_table = routes.map((route) => ({
+    route,
+    pattern: new RegExp(`^${route.path.replace(/:[a-z_]+/g, '([^/]+)')}$`),
+    names: [...route.path.matchAll(/:([a-z_]+)/g)].map(([, name]) => name),
+}));
+
+const path_params = ({ pattern, names }: typeof route_table[number], path: string): Record<string, string> => {
+    const values = path.match(pattern)!.slice(1);
     try {
-        return { id: decodeURIComponent(match[1]) };
+        return Object.fromEntries(names.map((name, index) => [name, decodeURIComponent(values[index])]));
     } catch {
         // An escape that does not decode, such as %E0%A4%A, is the caller's mistake, not a server fault.
         throw new api_error(400, 'validation_error', 'Path parameter is not valid percent-encoding');
     }
 };
-
-const routes: route[] = [
-    { method: 'GET', match: exact('/health'), handler: health_route },
-    { method: 'GET', match: exact('/v1/whoami'), handler: whoami_route },
-    { method: 'POST', match: exact('/v1/ingest'), handler: ingest_route },
-    { method: 'POST', match: exact('/v1/recall'), handler: recall_route, stored_text: true },
-    { method: 'POST', match: exact('/v1/project/context'), handler: project_context_route, stored_text: true },
-    { method: 'POST', match: exact('/v1/project/memory/manage'), handler: manage_project_memory_route },
-    { method: 'GET', match: identified('/v1/explain'), handler: explain_route },
-    { method: 'GET', match: exact('/v1/worlds'), handler: worlds_list_route },
-    { method: 'GET', match: identified('/v1/worlds'), handler: worlds_route },
-    { method: 'GET', match: identified('/v1/entities'), handler: entities_route },
-    { method: 'GET', match: exact('/v1/timeline'), handler: timeline_route },
-    { method: 'GET', match: exact('/v1/stats'), handler: stats_route },
-    { method: 'GET', match: exact('/v1/runtime'), handler: runtime_route },
-];
 
 const read_body = async (request: IncomingMessage, max_payload_size: number): Promise<unknown> => {
     if (request.method === 'GET' || request.method === 'HEAD') return null;
@@ -181,11 +188,15 @@ export function create_long_memory_app(options: server_options = {}): long_memor
     });
     const handler: RequestListener = async (request, response) => {
         const started_at = performance.now();
-        let route_path = '/';
+        // Metrics count a request under its route's path pattern, never the caller's path, so
+        // /v1/runtime reports no text a caller chose.
+        let route_path = 'unmatched';
         let release = () => { };
         try {
             const url = new URL(request.url ?? '/', 'http://longmemory.local');
-            route_path = url.pathname;
+            const matches = route_table.filter(({ pattern }) => pattern.test(url.pathname));
+            if (url.pathname === '/mcp') route_path = '/mcp';
+            else if (matches.length) route_path = matches[0].route.path;
             if (apply_cors(request, response, config.allowed_origins)) return;
             if (url.pathname.startsWith('/v1/') || url.pathname === '/mcp') {
                 rate_limiter.check(request, response);
@@ -200,23 +211,23 @@ export function create_long_memory_app(options: server_options = {}): long_memor
             if (mcp_request) {
                 const mcp = await mcp_handler(runtime);
                 await mcp.handler(request, response);
-                metrics.observe('/mcp', response.statusCode, elapsed_ms(started_at));
+                metrics.observe(route_path, response.statusCode, elapsed_ms(started_at));
                 release();
                 return;
             }
-            const matches = routes.map((item) => ({ item, params: item.match(url.pathname) })).filter((item) => item.params !== null);
             if (!matches.length) throw new api_error(404, 'not_found', 'Route not found');
-            const selected = matches.find(({ item }) => item.method === request.method);
+            const selected = matches.find(({ route }) => route.method === request.method);
             if (!selected) {
-                response.setHeader('allow', matches.map(({ item }) => item.method).join(', '));
+                response.setHeader('allow', matches.map(({ route }) => route.method).join(', '));
                 throw new api_error(405, 'method_not_allowed', 'Method not allowed');
             }
+            route_path = selected.route.path;
             const body = await read_body(request, config.max_payload_size);
-            const result = await selected.item.handler({
+            const result = await selected.route.handler({
                 memory: runtime.memory,
                 config,
                 request,
-                params: selected.params!,
+                params: path_params(selected, url.pathname),
                 query: url.searchParams,
                 body,
                 metrics,
@@ -230,7 +241,7 @@ export function create_long_memory_app(options: server_options = {}): long_memor
             attach_timing(response, duration_ms);
             response.statusCode = result.status ?? 200;
             response.setHeader('content-type', 'application/json; charset=utf-8');
-            const data = selected.item.stored_text ? envelope_json(result.data) : result.data;
+            const data = selected.route.plain ? result.data : envelope_json(result.data);
             response.end(JSON.stringify({ data, meta: { duration_ms } }));
             metrics.observe(route_path, response.statusCode, duration_ms);
             release();

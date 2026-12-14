@@ -24,6 +24,11 @@ import { NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
 
 const unwrap = (value: unknown): unknown => value && typeof value === 'object' && 'data' in value ? (value as { data: unknown }).data : value;
 
+// Recall, Store, and Explain return stored text as one enveloped string. The node passes it on as
+// `data` unparsed, so an AI agent reading this tool's output still sees it marked as stored data.
+const item_json = (operation: string, data: unknown): INodeExecutionData['json'] =>
+    operation === 'stats' ? data as INodeExecutionData['json'] : { data: data as string };
+
 export class LongMemory implements INodeType {
     description: INodeTypeDescription = {
         displayName: 'LongMemory',
@@ -137,7 +142,7 @@ export class LongMemory implements INodeType {
                     request = { method: 'GET', url: `${baseUrl}/v1/stats`, json: true };
                 }
                 const response = await this.helpers.httpRequestWithAuthentication.call(this, 'longMemoryApi', request);
-                output.push({ json: unwrap(response) as INodeExecutionData['json'], pairedItem: itemIndex });
+                output.push({ json: item_json(operation, unwrap(response)), pairedItem: itemIndex });
             } catch (error) {
                 if (this.continueOnFail()) {
                     output.push({ json: input[itemIndex].json, error, pairedItem: itemIndex });

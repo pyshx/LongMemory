@@ -46,14 +46,24 @@ the end of this file for historical context.
 - `listSkills` and `listProjectSkills` take a set of statuses. The boolean
   `include_archived` argument of earlier releases still works: `true` lists
   every status, and `false` or no argument lists active skills only.
-- Breaking: `POST /v1/recall` and `POST /v1/project/context` return `data` as
-  one string: a notice that the content is stored data, then the JSON result
-  inside a single `<longmemory-data>` block, the same text an MCP tool reply
-  carries. Parse the JSON between the tags. Every `<` and every character a
-  model may read as `<` is escaped as a JSON `\u` sequence there.
-  The dashboard proxy and the Python SDK's `recall` already parse it and error
-  on a reply with zero or several envelopes; n8n and other direct callers must
-  parse it themselves.
+- Breaking: every REST route except `GET /health`, `GET /v1/whoami`,
+  `GET /v1/stats`, `GET /v1/runtime`, and `POST /v1/project/memory/manage`
+  returns `data` as one string: a notice that the content is stored data, then
+  the JSON result inside a single `<longmemory-data>` block, the same text an
+  MCP tool reply carries. This covers `/v1/ingest`, `/v1/recall`,
+  `/v1/project/context`, `/v1/explain/:id`, `/v1/worlds`, `/v1/worlds/:id`,
+  `/v1/entities/:id`, and `/v1/timeline`, and any route added later unless it
+  is marked as returning no stored text. Parse the JSON between the tags. Every
+  `<` and every character a model may read as `<` is escaped as a JSON `\u`
+  sequence there. The dashboard proxy and the Python SDK parse it and error on
+  a reply with zero or several envelopes. The n8n node's Recall, Store, and
+  Explain operations output `{ "data": "<envelope>" }` so an AI agent that
+  reads them still sees the block; other direct callers must parse it
+  themselves.
+- Changed: `/v1/runtime` metrics count requests under the route's path
+  pattern, such as `/v1/explain/:id`, instead of the request path, so the
+  metrics hold no text a caller chose.
+- Fixed: `GET /v1/worlds` without `zone` lists every world instead of none.
 - CLI commands that print stored text wrap `--json` output in the same block.
   The VS Code extension and the Kilo and OpenCode plugins read it through a
   copy of `src/core/security/envelope.ts` that `pnpm integration:sync` keeps in

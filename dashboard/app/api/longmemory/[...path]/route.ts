@@ -42,6 +42,9 @@ async function call(path: string, init: RequestInit = {}): Promise<any> {
     return payload?.data ?? payload
 }
 
+// A route that returns stored text sends its data as one enveloped string; anything else is an error.
+const stored = async (path: string, init: RequestInit = {}): Promise<any> => parse_enveloped_json<any>(await call(path, init))
+
 const primaryFacet = (node: json) => Object.entries(node.facets ?? {}).find(([, value]) => value !== null)?.[0] ?? 'semantic'
 
 const legacyMemory = (node: json, score?: number) => ({
@@ -65,7 +68,7 @@ const legacyMemory = (node: json, score?: number) => ({
 
 async function historical(projectId?: string | null, params = new URLSearchParams()) {
     if (projectId) params.set('project_id', projectId)
-    return call(`/v1/timeline?${params}`)
+    return stored(`/v1/timeline?${params}`)
 }
 
 function visibleEntries(recalled: json, projectId?: string | null): json[] {
@@ -93,7 +96,7 @@ async function compatibility(req: NextRequest, path: string): Promise<Response |
     const projectId = req.nextUrl.searchParams.get('project_id')
 
     if (req.method === 'GET' && path === 'dashboard/projects') {
-        const worlds = await call('/v1/worlds?limit=10000')
+        const worlds = await stored('/v1/worlds?limit=10000')
         const projects = worlds.filter((world: json) => world.metadata?.hierarchy === 'project').map((world: json) => ({ id: world.metadata.project_id, name: world.name, description: world.metadata.description ?? '', root_world_id: world.id }))
         return NextResponse.json({ projects })
     }
@@ -170,8 +173,7 @@ async function compatibility(req: NextRequest, path: string): Promise<Response |
     if (req.method === 'POST' && path === 'memory/query') {
         const input = await req.json()
         const mode = input.mode ?? 'strict'
-        // /v1/recall returns its result as one enveloped JSON string; anything else is an error.
-        const recalled = parse_enveloped_json<json>(await call('/v1/recall', { method: 'POST', body: JSON.stringify({ text: input.query ?? input.text ?? '', mode, k: input.k ?? 20, token_budget: input.token_budget ?? 4096 }) }))
+        const recalled: json = await stored('/v1/recall', { method: 'POST', body: JSON.stringify({ text: input.query ?? input.text ?? '', mode, k: input.k ?? 20, token_budget: input.token_budget ?? 4096 }) })
         const values = recalled.items ?? recalled.timeline?.entries ?? []
         const requestedProject = input.filters?.project_id ?? projectId
         const requestedSector = input.filters?.sector
@@ -184,7 +186,7 @@ async function compatibility(req: NextRequest, path: string): Promise<Response |
         const input = await req.json()
         const text = input.content ?? input.text
         if (!text) return NextResponse.json({ error: 'validation_error', message: 'content is required' }, { status: 400 })
-        const ingested = await call('/v1/ingest', { method: 'POST', body: JSON.stringify({ user_id: input.user_id ?? 'dashboard', text, tags: input.tags ?? [], facet_hint: input.metadata?.primary_sector, metadata: { ...(input.metadata ?? {}), project_id: input.project_id === 'system_global' ? undefined : input.project_id ?? projectId, source_type: 'dashboard' } }) })
+        const ingested = await stored('/v1/ingest', { method: 'POST', body: JSON.stringify({ user_id: input.user_id ?? 'dashboard', text, tags: input.tags ?? [], facet_hint: input.metadata?.primary_sector, metadata: { ...(input.metadata ?? {}), project_id: input.project_id === 'system_global' ? undefined : input.project_id ?? projectId, source_type: 'dashboard' } }) })
         return NextResponse.json({ id: ingested.node.id, memory: legacyMemory(ingested.node) }, { status: 201 })
     }
 
@@ -194,7 +196,7 @@ async function compatibility(req: NextRequest, path: string): Promise<Response |
 
     const memoryMatch = path.match(/^memory\/([^/]+)$/)
     if (memoryMatch && req.method === 'GET') {
-        const explanation = await call(`/v1/explain/${encodeURIComponent(memoryMatch[1])}`)
+        const explanation = await stored(`/v1/explain/${encodeURIComponent(memoryMatch[1])}`)
         return NextResponse.json({ ...legacyMemory(explanation.node), explanation })
     }
     if (memoryMatch && ['PATCH', 'DELETE'].includes(req.method)) {
@@ -203,7 +205,7 @@ async function compatibility(req: NextRequest, path: string): Promise<Response |
 
     if (req.method === 'GET' && path === 'api/temporal/timeline') {
         const params = new URLSearchParams(req.nextUrl.searchParams)
-        const timeline = await call(`/v1/timeline?${params}`)
+        const timeline = await stored(`/v1/timeline?${params}`)
         return NextResponse.json(timeline)
     }
 

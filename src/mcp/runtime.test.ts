@@ -328,3 +328,22 @@ test('legacy construction still exposes one personal space and the same access',
     assert.equal((await memory.listWorlds()).length, 1);
     await memory.close();
 });
+
+test('a space child of a runtime that allows remote embeddings does not warn that they are off', async () => {
+    const memory = createMemory({ store: 'memory' });
+    const previous = process.env.LONGMEMORY_EMBEDDING_PROVIDER;
+    const write = process.stderr.write;
+    const warnings: string[] = [];
+    process.env.LONGMEMORY_EMBEDDING_PROVIDER = 'openai';
+    process.stderr.write = ((chunk: string | Uint8Array) => { warnings.push(String(chunk)); return true; }) as typeof process.stderr.write;
+    try {
+        const runtime = new mcp_runtime({ memory, tenant_id: 'default', allow_remote_embeddings: true });
+        runtime.for_space('personal');
+    } finally {
+        process.stderr.write = write;
+        if (previous === undefined) delete process.env.LONGMEMORY_EMBEDDING_PROVIDER;
+        else process.env.LONGMEMORY_EMBEDDING_PROVIDER = previous;
+        await memory.close();
+    }
+    assert.deepEqual(warnings.filter((line) => line.includes('--allow-remote-embeddings')), []);
+});

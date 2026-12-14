@@ -200,9 +200,17 @@ const packet_from = (body: unknown): Record<string, unknown> | null => {
     return is_record(data) && data.ok === true ? data : null;
 };
 
+// The CLI prints stored text inside one <longmemory-data> block after a header line.
+const cli_json = (stdout: string): unknown => {
+    const open = '<longmemory-data>\n';
+    const start = stdout.indexOf(open);
+    const end = stdout.lastIndexOf('\n</longmemory-data>');
+    return JSON.parse(start >= 0 && end > start ? stdout.slice(start + open.length, end) : stdout);
+};
+
 const cli_packet_from = (stdout: string): Record<string, unknown> | null => {
     try {
-        const value = JSON.parse(stdout) as unknown;
+        const value = cli_json(stdout);
         return is_record(value) && value.ok === true ? value : null;
     } catch {
         return null;

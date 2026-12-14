@@ -61,9 +61,17 @@ const evidence = (packet: Record<string, unknown>) => [
     '</longmemory-context>',
 ].join('\n');
 
+// The CLI prints stored text inside one <longmemory-data> block after a header line.
+const cli_json = (stdout: string): unknown => {
+    const open = '<longmemory-data>\n';
+    const start = stdout.indexOf(open);
+    const end = stdout.lastIndexOf('\n</longmemory-data>');
+    return JSON.parse(start >= 0 && end > start ? stdout.slice(start + open.length, end) : stdout);
+};
+
 const packet_from = (stdout: string): Record<string, unknown> | null => {
     try {
-        const value = JSON.parse(stdout) as unknown;
+        const value = cli_json(stdout);
         return value && typeof value === 'object' && !Array.isArray(value) && (value as Record<string, unknown>).ok === true
             ? value as Record<string, unknown>
             : null;

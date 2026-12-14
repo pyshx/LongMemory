@@ -45,7 +45,7 @@ test('mcp --dry-run reports a remote plan from the client config without the tok
         write_client_config(client_config_path(fixture.env), {
             server_url: 'http://127.0.0.1:7331', token: 'lm_abcdefghijkl_secret', space: 'team:core', project_id: 'config-project',
         });
-        const result = run(['mcp', '--dry-run', '--json'], fixture.env);
+        const result = run(['mcp', '--remote', '--dry-run', '--json'], fixture.env);
         assert.equal(await result.done, 0);
         const text = result.output.join('\n');
         assert.ok(!text.includes('lm_abcdefghijkl_secret'));
@@ -69,7 +69,7 @@ test('mcp flags win over the client config and env', async () => {
         });
         const token_file = join(fixture.home, 'token');
         writeFileSync(token_file, 'lm_flag_secret\n');
-        const result = run(['mcp', '--dry-run', '--json', '--server', 'http://flag:7331', '--token-file', token_file, '--space', 'all', '--project', 'flag-project'], {
+        const result = run(['mcp', '--remote', '--dry-run', '--json', '--server', 'http://flag:7331', '--token-file', token_file, '--space', 'all', '--project', 'flag-project'], {
             ...fixture.env, LONGMEMORY_SERVER_URL: 'http://env:7331', LONGMEMORY_TOKEN: 'lm_env_secret',
         });
         assert.equal(await result.done, 0);
@@ -85,7 +85,7 @@ test('mcp flags win over the client config and env', async () => {
 test('mcp fails when --server and --token-file are not paired', async () => {
     const fixture = with_home();
     try {
-        const result = run(['mcp', '--dry-run', '--json', '--server', 'http://127.0.0.1:7331'], fixture.env);
+        const result = run(['mcp', '--remote', '--dry-run', '--json', '--server', 'http://127.0.0.1:7331'], fixture.env);
         assert.equal(await result.done, 2);
         assert.match(result.output.join('\n'), /client_config_incomplete/);
     } finally {
@@ -93,7 +93,7 @@ test('mcp fails when --server and --token-file are not paired', async () => {
     }
 });
 
-test('mcp rejects --space without a remote configuration', async () => {
+test('mcp rejects --space without --remote', async () => {
     const fixture = with_home();
     try {
         const result = run(['mcp', '--dry-run', '--json', '--space', 'team:core'], fixture.env);
@@ -110,7 +110,7 @@ test('mcp rejects --read-only with a remote configuration', async () => {
         write_client_config(client_config_path(fixture.env), {
             server_url: 'http://127.0.0.1:7331', token: 'lm_abcdefghijkl_secret', space: null, project_id: null,
         });
-        const result = run(['mcp', '--dry-run', '--json', '--read-only'], fixture.env);
+        const result = run(['mcp', '--remote', '--dry-run', '--json', '--read-only'], fixture.env);
         assert.equal(await result.done, 2);
         assert.match(result.output.join('\n'), /--read-only/);
     } finally {
@@ -124,7 +124,7 @@ test('mcp fails loudly on a corrupt client config', async () => {
         const path = client_config_path(fixture.env);
         mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
         writeFileSync(path, '{not json');
-        const result = run(['mcp', '--dry-run', '--json'], fixture.env);
+        const result = run(['mcp', '--remote', '--dry-run', '--json'], fixture.env);
         assert.equal(await result.done, 2);
         const text = result.output.join('\n');
         assert.match(text, /client_config_invalid/);
@@ -147,7 +147,7 @@ test('mcp exits 6 when the remote rejects the token and never prints it', async 
         write_client_config(client_config_path(fixture.env), {
             server_url: `http://127.0.0.1:${address.port}`, token: 'lm_abcdefghijkl_secret', space: null, project_id: null,
         });
-        const result = run(['mcp', '--json'], fixture.env);
+        const result = run(['mcp', '--remote', '--json'], fixture.env);
         assert.equal(await result.done, 6);
         const text = result.output.join('\n');
         assert.match(text, /authentication_failed/);
@@ -203,6 +203,69 @@ test('mcp rejects an unknown tool in --allow-tools', async () => {
         const result = run(['mcp', '--dry-run', '--json', '--allow-tools', 'longmemory_recall,longmemory_shell'], fixture.env);
         assert.equal(await result.done, 2);
         assert.match(result.output.join('\n'), /longmemory_shell/);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+const run_split = (args: string[], env: NodeJS.ProcessEnv) => {
+    const stdout: string[] = [];
+    const stderr: string[] = [];
+    const done = run_cli_app(args, env, { stdout: (value) => stdout.push(value), stderr: (value) => stderr.push(value), terminal: false });
+    return { stdout, stderr, done };
+};
+
+test('mcp without --remote warns once about a client config and stays local without parsing it', async () => {
+    const fixture = with_home();
+    try {
+        const path = client_config_path(fixture.env);
+        mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+        writeFileSync(path, '{not json');
+        const result = run_split(['mcp', '--dry-run', '--json', '--db', ':memory:'], fixture.env);
+        assert.equal(await result.done, 0);
+        assert.equal(JSON.parse(result.stdout.join('\n')).transport, 'local');
+        assert.equal(result.stderr.length, 1);
+        assert.match(result.stderr[0], /client\.json.*--remote/);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('mcp without --remote ignores the server env pair and stays local', async () => {
+    const fixture = with_home();
+    try {
+        const result = run_split(['mcp', '--dry-run', '--json', '--db', ':memory:'], {
+            ...fixture.env, LONGMEMORY_SERVER_URL: 'http://127.0.0.1:9', LONGMEMORY_TOKEN: 'lm_abcdefghijkl_secret',
+        });
+        assert.equal(await result.done, 0);
+        assert.equal(JSON.parse(result.stdout.join('\n')).transport, 'local');
+        assert.equal(result.stderr.length, 1);
+        assert.match(result.stderr[0], /LONGMEMORY_SERVER_URL, LONGMEMORY_TOKEN/);
+        assert.ok(!result.stderr[0].includes('lm_abcdefghijkl_secret'));
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('mcp rejects --server without --remote', async () => {
+    const fixture = with_home();
+    try {
+        const token_file = join(fixture.home, 'token');
+        writeFileSync(token_file, 'lm_flag_secret\n');
+        const result = run(['mcp', '--dry-run', '--json', '--server', 'http://127.0.0.1:9', '--token-file', token_file], fixture.env);
+        assert.equal(await result.done, 2);
+        assert.match(result.output.join('\n'), /--server requires --remote/);
+    } finally {
+        fixture.cleanup();
+    }
+});
+
+test('mcp --remote without any remote configuration is a validation error', async () => {
+    const fixture = with_home();
+    try {
+        const result = run(['mcp', '--remote', '--dry-run', '--json'], fixture.env);
+        assert.equal(await result.done, 2);
+        assert.match(result.output.join('\n'), /--remote needs/);
     } finally {
         fixture.cleanup();
     }

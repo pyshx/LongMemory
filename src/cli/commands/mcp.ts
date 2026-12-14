@@ -13,7 +13,8 @@
 */
 
 
-import { resolve_client_config } from '../client/client_config.js';
+import { existsSync } from 'node:fs';
+import { client_config_path, resolve_client_config, type resolved_client } from '../client/client_config.js';
 import { run_remote_mcp_proxy, remote_proxy_error, resolve_proxy_project_id } from '../../mcp/transports/remote_proxy.js';
 import { run_mcp_stdio } from '../../mcp/transports/stdio.js';
 import { default_mcp_tool_names, mcp_tool_names, type mcp_tool_name } from '../../mcp/security/tool_allowlist.js';
@@ -45,18 +46,35 @@ export const local_mcp_config = (context: cli_context, space: string | null) => 
     allowed_tools: allowed_tools(context),
 });
 
+// Without --remote a configured server is named on stderr and skipped, and client.json is not parsed.
+const resolve_remote = (context: cli_context): resolved_client => {
+    if (has(context, 'remote')) {
+        const remote = resolve_client_config({ server: flag(context, 'server'), token_file: flag(context, 'token-file') }, context.env);
+        if (remote.mode === 'local') {
+            throw new cli_error('validation_error', '--remote needs --server with --token-file, LONGMEMORY_SERVER_URL with LONGMEMORY_TOKEN, or a client config from auth:login', exit_codes.validation);
+        }
+        return remote;
+    }
+    const remote_flag = ['server', 'token-file', 'space'].find((key) => has(context, key));
+    if (remote_flag) throw new cli_error('validation_error', `--${remote_flag} requires --remote`, exit_codes.validation);
+    const config_path = context.env.XDG_CONFIG_HOME?.trim() || context.env.HOME?.trim() ? client_config_path(context.env) : null;
+    const ignored = [
+        ...(config_path && existsSync(config_path) ? [config_path] : []),
+        ...['LONGMEMORY_SERVER_URL', 'LONGMEMORY_TOKEN'].filter((key) => context.env[key]?.trim()),
+    ];
+    if (ignored.length) context.io.stderr(`[longmemory] ignoring remote server config (${ignored.join(', ')}); running local MCP, pass --remote to use the server\n`);
+    return { mode: 'local' };
+};
+
 export const mcp_command: cli_command = async (context) => {
-    command_flags(context, ['read-only', 'audit', 'server', 'token-file', 'space', 'allow-tools']);
-    const remote = resolve_client_config({ server: flag(context, 'server'), token_file: flag(context, 'token-file') }, context.env);
+    command_flags(context, ['read-only', 'audit', 'server', 'token-file', 'space', 'allow-tools', 'remote']);
+    const remote = resolve_remote(context);
     const explicit_space = flag(context, 'space')?.trim() || null;
     const space = explicit_space
         ?? context.env.LONGMEMORY_SPACE?.trim()
         ?? (remote.mode === 'remote' ? remote.config.space : null);
     if (space && !space_pattern.test(space)) {
         throw new cli_error('validation_error', `invalid space: ${space}`, exit_codes.validation);
-    }
-    if (remote.mode === 'local' && explicit_space) {
-        throw new cli_error('validation_error', '--space requires a remote server configuration', exit_codes.validation);
     }
     if (remote.mode === 'remote') {
         // The remote server enforces permissions from the token; silently accepting these

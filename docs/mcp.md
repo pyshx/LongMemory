@@ -42,6 +42,17 @@ The stdio command writes only MCP protocol messages to stdout. Use
 Use `--audit <path>` to override the default
 `<database>.mcp-audit.jsonl` path.
 
+`longmemory_sync_connector` reaches third-party services, so it is off by
+default. Use `--allow-tools longmemory_sync_connector` to turn it on. The flag
+takes a comma-separated list of tool names.
+
+To proxy to a team server instead, pass `--remote`. The server then comes from
+`--server` with `--token-file`, from `LONGMEMORY_SERVER_URL` with
+`LONGMEMORY_TOKEN`, or from the client config that `auth:login` writes. Without
+`--remote`, the command stays local and prints one stderr line when it finds
+a client config or one of those variables. `--server`, `--token-file`, and
+`--space` require `--remote`.
+
 ## Streamable HTTP
 
 ```powershell

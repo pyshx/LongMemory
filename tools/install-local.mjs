@@ -835,7 +835,7 @@ export async function install({
                 if (context.code !== 0) {
                     throw new Error(context.stderr || context.stdout || 'smoke context failed');
                 }
-                if (JSON.parse(context.stdout).ok !== true) {
+                if (enveloped_json(context.stdout)?.ok !== true) {
                     throw new Error('smoke context did not return ok');
                 }
             } finally {

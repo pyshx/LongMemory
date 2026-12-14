@@ -195,6 +195,30 @@ test('a credential assignment in chat is reported, prose after a colon is not', 
     }
 });
 
+test('code that reads a credential and pure dates or numbers are storable', () => {
+    for (const text of ['const password = getPassword(user);', 'token: getToken()', 'password: user.password!', 'api_key=os.environ["KEY"]', 'secret = config.get("db")',
+        'token = 2024-12-15', 'secret: 1234-5678', 'password: 12:30:00']) {
+        assert.deepEqual(scan_for_secrets(text), [], text);
+    }
+});
+
+test('a credential after a quoted key, padded separators, or fullwidth forms is reported', () => {
+    const value = `${random_chars('padded', ALNUM, 10)}7!`;
+    for (const text of [`{"password": "${value}"}`, `{'api_key':'${value}'}`, `password\t=\t${value}`, `password  =  ${value}`, `secret:     ${value}`, `token\uFF1A${value}`]) {
+        assert.ok(scan_for_secrets(text).includes('chat-credential-assignment'), text);
+    }
+    const fullwidth = [...`ghp_${random_chars('fullwidth', ALNUM, 36)}`].map((c) => String.fromCharCode(c.charCodeAt(0) + 0xfee0)).join('');
+    assert.deepEqual(scan_for_secrets(`push with ${fullwidth} please`), ['github-pat']);
+});
+
+test('a string under a key named vector is scanned, a number vector is not', () => {
+    const token = `glpat-${random_chars('vector', ALNUM, 20)}`;
+    for (const value of [{ payload: { vector: `CI uses ${token}` } }, { metadata: { vector: [token] } }]) {
+        assert.ok(scannable_texts(value).flatMap(scan_for_secrets).includes('gitlab-pat'), JSON.stringify(Object.keys(value)));
+    }
+    assert.deepEqual(scannable_texts({ vector: [0.1, 0.2] }), ['{}']);
+});
+
 const ENGINEERING_NOTES = [
     'Rotate the deploy token every 90 days and record the rotation in the runbook.',
     'The password reset flow sends a one-time link that expires after 15 minutes.',

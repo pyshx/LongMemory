@@ -14,14 +14,14 @@
 
 import { secret_rule_table_data } from './secret_rules.generated.js';
 
-export type regex_source = { readonly source: string; readonly flags: string };
-export type secret_allowlist = {
+type regex_source = { readonly source: string; readonly flags: string };
+type secret_allowlist = {
     readonly condition: 'OR' | 'AND';
     readonly regexTarget: 'secret' | 'match' | 'line';
     readonly regexes: readonly regex_source[];
     readonly stopwords: readonly string[];
 };
-export type secret_rule = {
+type secret_rule = {
     readonly id: string;
     readonly regex: regex_source;
     readonly keywords: readonly string[];
@@ -29,14 +29,14 @@ export type secret_rule = {
     readonly secretGroup?: number;
     readonly allowlists: readonly secret_allowlist[];
 };
-export type secret_rule_table = {
+type secret_rule_table = {
     readonly version: string;
     readonly sha256: string;
     readonly global_allowlist: secret_allowlist;
     readonly rules: readonly secret_rule[];
 };
 
-export const chat_secret_rules: readonly secret_rule[] = [
+const chat_secret_rules: readonly secret_rule[] = [
     {
         id: 'authorization-bearer',
         regex: { source: String.raw`authorization:[ \t]*bearer[ \t]+([A-Za-z0-9._~+/-]{16,}=*)`, flags: 'i' },
@@ -45,7 +45,7 @@ export const chat_secret_rules: readonly secret_rule[] = [
     },
     {
         id: 'chat-credential-assignment',
-        regex: { source: String.raw`(?<![A-Za-z0-9:/.-])(?:password|secret|token|api_key) ?[=:] ?["']?(?!(?:(?-i:\$\{[^}\s]*\}|\$[A-Z_][A-Z0-9_]*|%[A-Z_][A-Z0-9_]*%|\[[A-Z_ ]+\]|\{\{[^}\s]*\}\})|[A-Za-z_]\w*(?:\.\w+)+|[\w-]+(?:\/[\w-]+)+)(?![^\s'"<>]))(?=[^\s'"<>]*[^\sA-Za-z'"<>])([^\s'"<>]{8,})`, flags: 'i' },
+        regex: { source: String.raw`(?<![A-Za-z0-9:/.-])(?:password|secret|token|api_key)["']?[ \t]*[=:][ \t]*["']?(?!(?:(?-i:\$\{[^}\s]*\}|\$[A-Z_][A-Z0-9_]*|%[A-Z_][A-Z0-9_]*%|\[[A-Z_ ]+\]|\{\{[^}\s]*\}\})|[A-Za-z_]\w*(?:\.\w+)+!?|[\w-]+(?:\/[\w-]+)+|[A-Za-z_][\w.]*[([][^\s'"<>]*|[\d.:/-]+)(?![^\s'"<>]))(?=[^\s'"<>]*[^\sA-Za-z'"<>])([^\s'"<>]{8,})`, flags: 'i' },
         keywords: ['password', 'secret', 'token', 'api_key'],
         allowlists: [],
     },
@@ -91,7 +91,8 @@ const allows = (list: ReturnType<typeof compile_allowlist>, found: finding): boo
     return list.condition === 'AND' ? checks.every(Boolean) : checks.some(Boolean);
 };
 
-export const scan_for_secrets = (text: string): string[] => {
+export const scan_for_secrets = (raw: string): string[] => {
+    const text = raw.normalize('NFKC');
     const lower = text.toLowerCase();
     const ids = new Set<string>();
     for (const rule of compiled_rules) {
@@ -109,18 +110,16 @@ export const scan_for_secrets = (text: string): string[] => {
 };
 
 export class SecretDetectedError extends Error {
-    readonly rule_ids: readonly string[];
-    constructor(rule_ids: readonly string[]) {
+    constructor(readonly rule_ids: readonly string[]) {
         super(`secret detected (${rule_ids.join(', ')})`);
         this.name = 'SecretDetectedError';
-        this.rule_ids = rule_ids;
     }
 }
 
 export const scannable_texts = (value: unknown): string[] => {
     const leaves: string[] = [];
     const json = JSON.stringify(value, (key, v: unknown) => {
-        if (key === 'vector') return undefined;
+        if (key === 'vector' && Array.isArray(v) && v.every((n) => typeof n === 'number')) return undefined;
         if (typeof v === 'string') leaves.push(v);
         return typeof v === 'bigint' ? v.toString() : v;
     });

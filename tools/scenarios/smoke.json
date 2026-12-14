@@ -1,0 +1,17 @@
+{
+    "steps": [
+        { "name": "list tools", "mcp": "tools/list", "expect": { "ok": true, "tool_count": 16 } },
+        {
+            "name": "ingest a line",
+            "mcp": "tools/call",
+            "params": { "name": "longmemory_ingest", "arguments": { "text": "The smoke canary is a blue heron named Wren", "source": "manual" } },
+            "expect": { "ok": true }
+        },
+        {
+            "name": "recall the line",
+            "mcp": "tools/call",
+            "params": { "name": "longmemory_recall", "arguments": { "query": "smoke canary blue heron", "mode": "strict" } },
+            "expect": { "ok": true, "contains": ["The smoke canary is a blue heron named Wren"] }
+        }
+    ]
+}

@@ -25,12 +25,13 @@ export const skill_targets = [
     'integrations/kilo-longmemory/skills/longmemory/SKILL.md',
 ];
 
-// Hosts that read CLI output ship as separate packages that cannot import from
+// Hosts that read CLI output or stored-text routes ship as separate packages that cannot import from
 // src/, so they carry a byte-identical copy of the envelope module.
 export const shared_envelope = 'src/core/security/envelope.ts';
 
 export const envelope_targets = [
     'apps/vscode-extension/src/envelope.ts',
+    'dashboard/lib/envelope.ts',
     'integrations/kilo-longmemory/src/envelope.ts',
     'integrations/opencode-longmemory/src/envelope.ts',
 ];

@@ -14,6 +14,7 @@
 
 
 import { NextRequest, NextResponse } from 'next/server'
+import { parse_enveloped_json } from '@/lib/envelope'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -169,7 +170,8 @@ async function compatibility(req: NextRequest, path: string): Promise<Response |
     if (req.method === 'POST' && path === 'memory/query') {
         const input = await req.json()
         const mode = input.mode ?? 'strict'
-        const recalled = await call('/v1/recall', { method: 'POST', body: JSON.stringify({ text: input.query ?? input.text ?? '', mode, k: input.k ?? 20, token_budget: input.token_budget ?? 4096 }) })
+        // /v1/recall returns its result as one enveloped JSON string; anything else is an error.
+        const recalled = parse_enveloped_json<json>(await call('/v1/recall', { method: 'POST', body: JSON.stringify({ text: input.query ?? input.text ?? '', mode, k: input.k ?? 20, token_budget: input.token_budget ?? 4096 }) }))
         const values = recalled.items ?? recalled.timeline?.entries ?? []
         const requestedProject = input.filters?.project_id ?? projectId
         const requestedSector = input.filters?.sector

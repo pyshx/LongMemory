@@ -103,21 +103,30 @@ export const key_verifier = (key: installed_key): approval_verifier => {
             return null;
         }
     };
+    const verify_message = (payload: approval_payload, signature: stored_signature): verified_approval | null => {
+        let message: string;
+        try { message = canonical_payload(payload); } catch { return null; }
+        const cache_key = `${signature.der_base64}|${message}`;
+        const cached = verdicts.get(cache_key);
+        if (cached !== undefined) {
+            verdicts.delete(cache_key);
+            verdicts.set(cache_key, cached);
+            return cached;
+        }
+        const verdict = decide(payload, signature, message);
+        if (verdicts.size >= verdict_limit) verdicts.delete(verdicts.keys().next().value as string);
+        verdicts.set(cache_key, verdict);
+        return verdict;
+    };
+    // A frozen payload object cannot change, so its verdict for a signature is decided once per key.
+    const frozen_verdicts = new WeakMap<approval_payload, { readonly der_base64: string; readonly verdict: verified_approval | null }>();
     return {
         verify(payload, signature) {
             if (!signature || signature.key_id !== key.key_id || !base64.test(signature.der_base64)) return null;
-            let message: string;
-            try { message = canonical_payload(payload); } catch { return null; }
-            const cache_key = `${signature.der_base64}|${message}`;
-            const cached = verdicts.get(cache_key);
-            if (cached !== undefined) {
-                verdicts.delete(cache_key);
-                verdicts.set(cache_key, cached);
-                return cached;
-            }
-            const verdict = decide(payload, signature, message);
-            if (verdicts.size >= verdict_limit) verdicts.delete(verdicts.keys().next().value as string);
-            verdicts.set(cache_key, verdict);
+            const remembered = frozen_verdicts.get(payload);
+            if (remembered?.der_base64 === signature.der_base64) return remembered.verdict;
+            const verdict = verify_message(payload, signature);
+            if (Object.isFrozen(payload) && Object.isFrozen(payload.agents)) frozen_verdicts.set(payload, { der_base64: signature.der_base64, verdict });
             return verdict;
         },
     };

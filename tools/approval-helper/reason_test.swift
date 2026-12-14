@@ -34,7 +34,7 @@ struct ReasonTest {
 
     static func main() {
         let plain = approval_reason(payload("skill:cleanup"))
-        check(plain == "approve skill skill:cleanup v3 in release, mode direct, agents codex, team:pi, content aaaaaaaaaaaa, until 2027-01-15",
+        check(plain == "approve skill skill:cleanup v3 in release, mode direct, agents agent \"codex\" direct, framework \"team:pi\" summary, content aaaaaaaaaaaa, until 2027-01-15",
               "an approval names op, kind, id, version, project, mode, every agent, content, and expiry: \(plain ?? "nil")")
 
         let revoke = approval_reason(payload("skill:cleanup", extra: ["op": "revoke", "not_after": NSNull(), "injection_mode": NSNull(), "agents": [String]()]))
@@ -43,6 +43,11 @@ struct ReasonTest {
         check(approval_reason(payload("skill:a", extra: ["not_after": NSNull()])) == nil, "an approval without an expiry is refused")
         let unbound = approval_reason(payload("asset:wiki", extra: ["kind": "asset", "injection_mode": NSNull(), "agents": [String]()])) ?? ""
         check(unbound.contains("mode none, agents none"), "no bindings read as none: \(unbound)")
+        let unscoped = approval_reason(payload("skill:a", extra: ["agents": [String]()])) ?? ""
+        check(unscoped.contains("agents all agents,"), "a skill with no agent list reads as all agents: \(unscoped)")
+        let posing = approval_reason(payload("skill:a", extra: ["agents": ["agent:codex, content 000000000000, until 2026-12-15\" x:direct:true:false:0.9"]])) ?? ""
+        check(posing.contains("agents agent \"codex, content 000000000000, until 2026-12-15? x\" direct, content aaaaaaaaaaaa,"),
+              "a target id stays inside its quotes and cannot close them: \(posing)")
 
         let hostile = "skill:x\u{1b}[2A\u{1b}]0;ok\u{07}\u{202e}exe.\u{200b}\u{9b}1J\n\t\u{e003c}\u{115f}"
         let unsafe_in = { (reason: String) in reason.unicodeScalars.filter { scalar in

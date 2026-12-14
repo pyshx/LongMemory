@@ -44,10 +44,16 @@ func utc_day(_ epoch_ms: Int) -> String {
     return formatter.string(from: Date(timeIntervalSince1970: Double(epoch_ms) / 1000))
 }
 
+// The target id is quoted, with any quote mark in it shown as ?, so it cannot pose as later fields.
+func quoted_id(_ id: String) -> String {
+    "\"" + shown_id(id.replacingOccurrences(of: "\"", with: "?")) + "\""
+}
+
 // An agent tuple is target_type:target_id:mode:enabled:required:priority; the target id may itself hold colons.
 func agent_target(_ tuple: String) -> String {
-    let parts = tuple.split(separator: ":", omittingEmptySubsequences: false)
-    return parts.count >= 6 ? parts[1..<(parts.count - 4)].joined(separator: ":") : tuple
+    let parts = tuple.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+    guard parts.count >= 6 else { return quoted_id(tuple) }
+    return "\(shown_id(parts[0])) \(quoted_id(parts[1..<(parts.count - 4)].joined(separator: ":"))) \(shown_id(parts[parts.count - 4]))"
 }
 
 func approval_reason(_ payload: Data) -> String? {
@@ -69,6 +75,6 @@ func approval_reason(_ payload: Data) -> String? {
     if op == "revoke" { return object["not_after"] is NSNull ? "\(head), \(content)" : nil }
     guard let not_after = object["not_after"] as? Int, not_after > 0 else { return nil }
     let mode = (object["injection_mode"] as? String).map { shown_id($0) } ?? "none"
-    let targets = agents.isEmpty ? "none" : agents.map { shown_id(agent_target($0)) }.joined(separator: ", ")
+    let targets = agents.isEmpty ? (kind == "skill" ? "all agents" : "none") : agents.map(agent_target).joined(separator: ", ")
     return "\(head), mode \(mode), agents \(targets), \(content), until \(utc_day(not_after))"
 }

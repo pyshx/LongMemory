@@ -7,7 +7,6 @@
 #
 #  cavira oss (c) 2026  -  nullure (c) 2026
 #  ----------------------------------------------------------
-#  file  : packages/longmemory-py/src/longmemory/errors.py
 #  file  : packages/longmemory-py/tests/test_envelope.py
 #  usage : tests the stored-text envelope parser and the recall reply
 

@@ -7,7 +7,6 @@
 #
 #  cavira oss (c) 2026  -  nullure (c) 2026
 #  ----------------------------------------------------------
-#  file  : packages/longmemory-py/src/longmemory/errors.py
 #  file  : packages/longmemory-py/src/longmemory/envelope.py
 #  usage : parses stored-text replies that arrive inside one longmemory-data envelope
 

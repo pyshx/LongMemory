@@ -16,6 +16,7 @@
 import type { memory_config } from '../core/create_memory.js';
 import { create_embedding_environment } from '../core/embeddings/environment.js';
 import type { embedding_provider_config } from '../core/embeddings/types.js';
+import type { mcp_tool_name } from '../mcp/security/tool_allowlist.js';
 import type { rate_limit_config } from './middleware/rate_limit.js';
 
 export type server_config = {
@@ -25,6 +26,7 @@ export type server_config = {
     control_db_path: string | null;
     mcp_http: boolean;
     mcp_project_id?: string;
+    mcp_allowed_tools?: readonly mcp_tool_name[];
     max_payload_size: number;
     rate_limit: rate_limit_config;
     log_auth: boolean;

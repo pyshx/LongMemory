@@ -174,6 +174,7 @@ export function create_long_memory_app(options: server_options = {}): long_memor
         catalog,
         identity,
         project_id: config.mcp_project_id,
+        allowed_tools: config.mcp_allowed_tools,
         tenant_id: config.memory.tenant_id ?? 'default',
         ...(requested !== null && requested !== 'all' ? { space_id: requested } : {}),
         space_explicit: requested !== null,

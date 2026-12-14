@@ -24,6 +24,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { create_long_memory_app, routes } from './app.js';
 import type { server_config } from './config.js';
+import { mcp_tool_names } from '../mcp/security/tool_allowlist.js';
 import { parse_enveloped_json } from '../core/security/envelope.js';
 import { outside_envelope } from '../core/security/outside_envelope.test.js';
 import { control_db } from '../control/control_db.js';
@@ -37,6 +38,7 @@ const config = (directory: string): server_config => ({
     api_key: null,
     control_db_path: join(directory, 'control.db'),
     mcp_http: true,
+    mcp_allowed_tools: mcp_tool_names,
     max_payload_size: 1_048_576,
     rate_limit: { enabled: false, window_ms: 60_000, max_requests: 100 },
     log_auth: false,

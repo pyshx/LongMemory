@@ -34,7 +34,10 @@ export const mcp_tool_names = [
 
 export type mcp_tool_name = typeof mcp_tool_names[number];
 
-export function create_tool_allowlist(names: readonly string[] = mcp_tool_names): ReadonlySet<mcp_tool_name> {
+// Connector sync reaches third-party services, so it runs only when the operator adds it back.
+export const default_mcp_tool_names: readonly mcp_tool_name[] = mcp_tool_names.filter((name) => name !== 'longmemory_sync_connector');
+
+export function create_tool_allowlist(names: readonly string[] = default_mcp_tool_names): ReadonlySet<mcp_tool_name> {
     const known = new Set<string>(mcp_tool_names);
     const invalid = names.filter((name) => !known.has(name));
     if (invalid.length) throw new Error(`unknown MCP tool in allowlist: ${invalid[0]}`);

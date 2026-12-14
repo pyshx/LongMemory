@@ -16,13 +16,21 @@
 import { resolve_client_config } from '../client/client_config.js';
 import { run_remote_mcp_proxy, remote_proxy_error, resolve_proxy_project_id } from '../../mcp/transports/remote_proxy.js';
 import { run_mcp_stdio } from '../../mcp/transports/stdio.js';
+import { default_mcp_tool_names, mcp_tool_names, type mcp_tool_name } from '../../mcp/security/tool_allowlist.js';
 import type { cli_command, cli_context } from '../context/cli_context.js';
-import { command_flags, flag, has } from '../context/cli_context.js';
+import { command_flags, flag, flags, has } from '../context/cli_context.js';
 import { cli_error, exit_codes } from '../output/errors.js';
 import { emit } from '../output/pretty.js';
 import { panel } from '../output/panel.js';
 
 const space_pattern = /^(personal|all|team:[a-z0-9][a-z0-9._-]{0,63})$/;
+
+const allowed_tools = (context: cli_context): mcp_tool_name[] => {
+    const requested = flags(context, 'allow-tools').flatMap((value) => value.split(',')).map((name) => name.trim()).filter(Boolean);
+    const unknown = requested.find((name) => !(mcp_tool_names as readonly string[]).includes(name));
+    if (unknown) throw new cli_error('validation_error', `unknown MCP tool in --allow-tools: ${unknown}`, exit_codes.validation);
+    return [...new Set([...default_mcp_tool_names, ...requested as mcp_tool_name[]])];
+};
 
 export const local_mcp_config = (context: cli_context, space: string | null) => ({
     db_path: context.db_path,
@@ -34,10 +42,11 @@ export const local_mcp_config = (context: cli_context, space: string | null) => 
     env: context.env,
     requested_space: space,
     space_explicit: space !== null,
+    allowed_tools: allowed_tools(context),
 });
 
 export const mcp_command: cli_command = async (context) => {
-    command_flags(context, ['read-only', 'audit', 'server', 'token-file', 'space']);
+    command_flags(context, ['read-only', 'audit', 'server', 'token-file', 'space', 'allow-tools']);
     const remote = resolve_client_config({ server: flag(context, 'server'), token_file: flag(context, 'token-file') }, context.env);
     const explicit_space = flag(context, 'space')?.trim() || null;
     const space = explicit_space
@@ -58,7 +67,11 @@ export const mcp_command: cli_command = async (context) => {
         if (flag(context, 'audit') !== undefined) {
             throw new cli_error('validation_error', '--audit is not supported with a remote server; the server owns its audit log', exit_codes.validation);
         }
+        if (has(context, 'allow-tools')) {
+            throw new cli_error('validation_error', '--allow-tools is not supported with a remote server; the server owns its tool list', exit_codes.validation);
+        }
     }
+    const local = remote.mode === 'local' ? local_mcp_config(context, space) : null;
     const project_id = remote.mode === 'remote'
         ? resolve_proxy_project_id({ flag_project_id: flag(context, 'project'), env: context.env, config_project_id: remote.config.project_id, cwd: context.cwd })
         : context.project_id;
@@ -67,11 +80,11 @@ export const mcp_command: cli_command = async (context) => {
     if (context.dry_run) {
         const result = remote.mode === 'remote'
             ? { ok: true, command: 'mcp', dry_run: true, transport, server_url: remote.config.server_url, space, project_id, user_id: context.user_id }
-            : { ok: true, command: 'mcp', dry_run: true, transport, space, db_path: context.db_path, project_id, user_id: context.user_id, read_only: true };
+            : { ok: true, command: 'mcp', dry_run: true, transport, space, db_path: context.db_path, project_id, user_id: context.user_id, read_only: true, allowed_tools: local!.allowed_tools };
         const rows: Array<[string, unknown]> = [
             ...(remote.mode === 'remote'
                 ? [['Server', remote.config.server_url] as [string, unknown], ['Permissions', 'server-defined'] as [string, unknown]]
-                : [['Database', context.db_path] as [string, unknown], ['Mode', 'read-only preview'] as [string, unknown]]),
+                : [['Database', context.db_path] as [string, unknown], ['Mode', 'read-only preview'] as [string, unknown], ['Tools', local!.allowed_tools.length] as [string, unknown]]),
             ['Transport', transport],
             ['Space', space ?? 'read default'],
             ['Project', project_id],
@@ -100,5 +113,5 @@ export const mcp_command: cli_command = async (context) => {
         return;
     }
 
-    await run_mcp_stdio(local_mcp_config(context, space));
+    await run_mcp_stdio(local!);
 };

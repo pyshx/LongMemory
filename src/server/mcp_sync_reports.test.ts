@@ -26,6 +26,7 @@ import type { SourceDocument } from '../core/connectors/source_document.js';
 import { project_state } from '../core/project/project_state.js';
 import { create_long_memory_app } from './app.js';
 import type { server_config } from './config.js';
+import { mcp_tool_names } from '../mcp/security/tool_allowlist.js';
 import { parse_enveloped_json } from '../core/security/envelope.js';
 
 const api_key = 'test-key';
@@ -36,6 +37,7 @@ const legacy_config = (directory: string): server_config => ({
     api_key,
     control_db_path: null,
     mcp_http: true,
+    mcp_allowed_tools: mcp_tool_names,
     max_payload_size: 1_048_576,
     rate_limit: { enabled: false, window_ms: 60_000, max_requests: 100 },
     log_auth: false,

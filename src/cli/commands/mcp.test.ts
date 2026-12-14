@@ -4,6 +4,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { create_longmemory_mcp } from '../../mcp/mcp_server.js';
 import { run_cli_app } from '../cli_app.js';
 import { client_config_path, write_client_config } from '../client/client_config.js';
 import { create_cli_context } from '../context/cli_context.js';
@@ -163,4 +166,44 @@ test('local MCP config carries the effective space into the runtime', () => {
     const unscoped = local_mcp_config(context, null);
     assert.equal(unscoped.requested_space, null);
     assert.equal(unscoped.space_explicit, false);
+});
+
+const quiet_io = { stdout: () => {}, stderr: () => {}, terminal: false };
+
+const list_local_tools = async (argv: string[]) => {
+    const context = create_cli_context(parse_argv(['mcp', '--db', ':memory:', ...argv]), { HOME: '/tmp/longmemory-mcp-test' }, quiet_io);
+    const mcp = create_longmemory_mcp(local_mcp_config(context, null));
+    const [server_side, client_side] = InMemoryTransport.createLinkedPair();
+    await mcp.server.connect(server_side);
+    const client = new Client({ name: 'test', version: '0.0.0' });
+    await client.connect(client_side);
+    try {
+        return (await client.listTools()).tools.map((tool) => tool.name);
+    } finally {
+        await client.close();
+        await mcp.runtime.close();
+    }
+};
+
+test('local MCP lists 15 tools by default and leaves connector sync off', async () => {
+    const names = await list_local_tools([]);
+    assert.equal(names.length, 15);
+    assert.ok(!names.includes('longmemory_sync_connector'));
+});
+
+test('--allow-tools adds connector sync back to the local MCP tool list', async () => {
+    const names = await list_local_tools(['--allow-tools', 'longmemory_sync_connector']);
+    assert.equal(names.length, 16);
+    assert.ok(names.includes('longmemory_sync_connector'));
+});
+
+test('mcp rejects an unknown tool in --allow-tools', async () => {
+    const fixture = with_home();
+    try {
+        const result = run(['mcp', '--dry-run', '--json', '--allow-tools', 'longmemory_recall,longmemory_shell'], fixture.env);
+        assert.equal(await result.done, 2);
+        assert.match(result.output.join('\n'), /longmemory_shell/);
+    } finally {
+        fixture.cleanup();
+    }
 });

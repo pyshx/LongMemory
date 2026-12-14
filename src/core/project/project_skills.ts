@@ -16,7 +16,7 @@
 
 import { hash_canonical } from '../hash/content_hash.js';
 import {
-    approval_expired, approval_not_after, binding_targets, checked_object_id, content_sha256, parse_not_after, parse_signature, stored_approval, usable_version,
+    approval_expired, approval_not_after, binding_targets, checked_object_id, content_sha256, parse_not_after, parse_signature, stored_approval, unverified_problem, usable_version,
     type approval_op, type approval_payload, type approval_plan, type approval_problem, type approval_verifier, type stored_signature, type verified_approval,
 } from '../security/approval.js';
 import { deep_freeze } from '../memory/durable_graph.js';
@@ -145,7 +145,7 @@ const skill_payload = (skill: project_skill_body, space: memory_partition, op: a
 type read_skill = {
     readonly stored: stored_skill;
     readonly payload: approval_payload;
-    trusted?: { readonly approval: verified_approval | null; readonly expired: boolean; readonly skill: project_skill };
+    trusted?: { readonly approval: verified_approval | null; readonly expired: boolean; readonly problem: approval_problem | null; readonly skill: project_skill };
 };
 
 const read_nodes = new WeakMap<HydroNode, read_skill>();
@@ -160,19 +160,20 @@ const read_skill_node = (node: HydroNode, space: memory_partition): read_skill =
     return read;
 };
 
-const trusted_skill = (stored: stored_skill, approval: verified_approval | null, expired: boolean): project_skill => {
+const trusted_skill = (stored: stored_skill, approval: verified_approval | null, expired: boolean, problem: approval_problem | null): project_skill => {
     const { stored_status, signature: _signature, not_after: _not_after, ...body } = stored;
     if (stored_status === 'archived') return { ...body, status: 'archived', approval: null };
     if (stored_status !== 'active') return { ...body, status: 'proposed', approval: null, approval_problem: null };
-    if (!approval) return { ...body, status: 'proposed', approval: null, approval_problem: 'signature invalid' };
+    if (!approval) return { ...body, status: 'proposed', approval: null, approval_problem: problem };
     return expired ? { ...body, status: 'proposed', approval: null, approval_problem: 'expired' } : { ...body, status: 'active', approval };
 };
 
 const trust_skill = (read: read_skill, verifier: approval_verifier, now: number): project_skill => {
     const approval = read.stored.stored_status === 'active' ? verifier.verify(read.payload, read.stored.signature) : null;
     const expired = approval !== null && approval_expired(read.payload, now);
-    if (read.trusted?.approval !== approval || read.trusted.expired !== expired) {
-        read.trusted = { approval, expired, skill: Object.freeze(trusted_skill(read.stored, approval, expired)) };
+    const problem = approval ? null : unverified_problem(read.stored.signature, read.stored.not_after, verifier);
+    if (read.trusted?.approval !== approval || read.trusted.expired !== expired || read.trusted.problem !== problem) {
+        read.trusted = { approval, expired, problem, skill: Object.freeze(trusted_skill(read.stored, approval, expired, problem)) };
     }
     return read.trusted.skill;
 };

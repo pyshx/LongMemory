@@ -16,7 +16,7 @@
 import { hash_canonical } from '../hash/content_hash.js';
 import { count_tokens } from '../recall/context_builder.js';
 import {
-    approval_expired, approval_not_after, binding_targets, checked_object_id, content_sha256, parse_not_after, parse_signature, stored_approval,
+    approval_expired, approval_not_after, binding_targets, checked_object_id, content_sha256, parse_not_after, parse_signature, stored_approval, unverified_problem,
     strongest_injection_mode, usable_version,
     type approval_op, type approval_payload, type approval_plan, type approval_problem, type stored_signature, type verified_approval,
 } from '../security/approval.js';
@@ -267,7 +267,7 @@ const trust_asset = (stored: stored_asset, manager: project_memory, now: number)
     if (stored_status !== 'approved') return { ...body, status: stored_status, approval: null, approval_problem: null };
     const payload = asset_payload(body, manager.memory.partition, 'approve', not_after);
     const approval = manager.approval_verifier.verify(payload, signature);
-    if (!approval) return { ...body, status: 'candidate', approval: null, approval_problem: 'signature invalid' };
+    if (!approval) return { ...body, status: 'candidate', approval: null, approval_problem: unverified_problem(signature, not_after, manager.approval_verifier) };
     return approval_expired(payload, now) ? { ...body, status: 'candidate', approval: null, approval_problem: 'expired' } : { ...body, status: 'approved', approval };
 };
 

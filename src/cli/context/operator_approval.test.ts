@@ -32,6 +32,7 @@ const request: approval_request = {
         content: [[`name ${hostile}`, hostile], ['instructions', [`first\n${hostile}`, { [hostile]: hostile }]], ['version', 2]],
         previous_version: 1,
         changed: [hostile],
+        renews: null,
     },
 };
 

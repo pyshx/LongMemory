@@ -23,6 +23,7 @@ const renewal_step_ms = 86_400_000;
 const within_renewal_step = (prior: number, next: number): boolean => next >= prior && next < prior + renewal_step_ms;
 
 type versioned = { readonly version: number; readonly updated_at: number };
+type approvable = versioned & { readonly approval: verified_approval | null };
 
 export const newer = (left: versioned, right: versioned): boolean =>
     left.version > right.version || left.version === right.version && left.updated_at > right.updated_at;
@@ -31,7 +32,7 @@ export type review_rows = ReadonlyArray<readonly [string, unknown]>;
 export type approval_options = { readonly at?: number; readonly days?: number };
 export type revoke_options = Pick<approval_options, 'at'>;
 
-export type signed_change<T extends { readonly approval: verified_approval | null }> = {
+export type signed_change<T extends approvable> = {
     readonly label: string;
     readonly title: string;
     readonly payload: approval_payload;
@@ -44,10 +45,11 @@ export type signed_change<T extends { readonly approval: verified_approval | nul
     readonly approvals: approval_verifier;
 };
 
-export const plan_signed_change = async <T extends { readonly approval: verified_approval | null }>(change: signed_change<T>): Promise<approval_plan<T>> => {
+export const plan_signed_change = async <T extends approvable>(change: signed_change<T>): Promise<approval_plan<T>> => {
     const { approved_prior, payload } = change;
     const prior_approval = approved_prior?.approval?.payload;
-    if (prior_approval && same_approval(prior_approval, payload) && within_renewal_step(prior_approval.not_after ?? 0, payload.not_after ?? 0)) return { unchanged: approved_prior };
+    const renewal = prior_approval && same_approval(prior_approval, payload);
+    if (renewal && within_renewal_step(prior_approval.not_after ?? 0, payload.not_after ?? 0)) return { unchanged: approved_prior };
     const previous = await change.last_approved();
     return {
         request: {
@@ -57,6 +59,7 @@ export const plan_signed_change = async <T extends { readonly approval: verified
                 content: change.content,
                 previous_version: previous?.version ?? null,
                 changed: previous ? changed_fields(Object.fromEntries(previous.content), Object.fromEntries(change.content)) : [],
+                renews: renewal && approved_prior ? { version: approved_prior.version, approved_at: approved_prior.updated_at, not_after: prior_approval.not_after } : null,
             },
         },
         commit: async (signature) => {

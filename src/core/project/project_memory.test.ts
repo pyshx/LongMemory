@@ -1054,3 +1054,31 @@ test('a session id outside the asset id characters imports under a derived asset
     assert.deepEqual((await manager.listAssets('release')).filter((asset) => asset.type === 'chat_memory').map((asset) => asset.asset_id), [assets[0].asset_id]);
     await memory.close();
 });
+
+test('a session id shaped like a derived asset id is hashed too, so it cannot take over the asset of another session', async () => {
+    const memory = createMemory({ store: 'memory' });
+    const config = { tenant_id: 'default', project_id: 'release', name: 'Release' };
+    const manager = new project_memory({ memory, ...config });
+    await manager.createProject(config);
+    const message = [{ role: 'user' as const, content: 'Tag the build.', at: 1_000 }];
+    await manager.importSession('release', { session_id: 'X', agent_id: 'codex', provider: 'codex', messages: message });
+    const [first] = (await manager.listAssets('release')).filter((asset) => asset.type === 'chat_memory');
+    await manager.importSession('release', { session_id: first.asset_id.slice('asset:chat_memory:'.length), agent_id: 'codex', provider: 'codex', messages: message });
+    const ids = (await manager.listAssets('release')).filter((asset) => asset.type === 'chat_memory').map((asset) => asset.asset_id);
+    assert.equal(new Set(ids).size, 2);
+    assert.equal((await manager.getAsset('release', first.asset_id))?.version, 1);
+    await memory.close();
+});
+
+test('a session import with an explicit asset id outside the id characters writes nothing, so a corrected rerun imports', async () => {
+    const memory = createMemory({ store: 'memory' });
+    const config = { tenant_id: 'default', project_id: 'release', name: 'Release' };
+    const manager = new project_memory({ memory, ...config });
+    await manager.createProject(config);
+    const session = { session_id: 's-1', agent_id: 'pi', provider: 'pi', messages: [{ role: 'user' as const, content: 'Tag the build.', at: 1_000 }] };
+    await assert.rejects(manager.importSession('release', { ...session, asset_id: 'asset:chat_memory:Pi-Session' }), /asset id must be/);
+    assert.deepEqual(await manager.listSessions('release'), []);
+    await manager.importSession('release', { ...session, asset_id: 'asset:chat_memory:pi-session' });
+    assert.deepEqual((await manager.listAssets('release')).filter((asset) => asset.type === 'chat_memory').map((asset) => asset.asset_id), ['asset:chat_memory:pi-session']);
+    await memory.close();
+});

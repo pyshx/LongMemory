@@ -169,7 +169,7 @@
       }
     },
     {
-      "name": "skill list shows both as proposed with an invalid signature",
+      "name": "skill list shows both as proposed, with no key installed to verify them",
       "cli": [
         "skill",
         "list",
@@ -185,7 +185,7 @@
         "contains": [
           "\"skill_id\":\"skill:cleanup\"",
           "\"skill_id\":\"skill:deploy\"",
-          "\"approval_problem\":\"signature invalid\""
+          "\"approval_problem\":\"no key installed\""
         ],
         "not_contains": [
           "\"status\":\"active\""

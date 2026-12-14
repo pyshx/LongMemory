@@ -90,9 +90,11 @@ const signed_fields = (payload: approval_payload): string[] => ([
 
 export const review_text = ({ payload, review }: approval_request): string => [
     inert_line(review.title),
-    review.previous_version === null
-        ? 'No earlier version of this object was approved.'
-        : `Last approved version: v${review.previous_version}. Changed since then: ${review.changed.length ? review.changed.map(inert_line).join(', ') : 'nothing'}.`,
+    review.renews
+        ? `Renewing the approval of v${review.renews.version}, approved ${utc_day(review.renews.approved_at)} and valid until ${review.renews.not_after === null ? 'never' : utc_day(review.renews.not_after)}. This signs that version's content again; it is not compared with any earlier version.`
+        : review.previous_version === null
+            ? 'No earlier version of this object was approved.'
+            : `Last approved version: v${review.previous_version}. Fields that differ from it: ${review.changed.length ? review.changed.map(inert_line).join(', ') : 'none of the reviewed fields'}.`,
     '',
     ...review.content.flatMap(([label, value]) => [`${inert_line(label)}:`, ...render_value(value, '  ')]),
     '',

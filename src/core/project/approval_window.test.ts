@@ -20,6 +20,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import Database from 'better-sqlite3';
 import { createMemory } from '../create_memory.js';
+import { rejecting_verifier, type approval_request } from '../security/approval.js';
+import { review_text } from '../../cli/context/operator_approval.js';
 import { software_key } from '../security/software_key.test.js';
 import { project_memory } from './project_memory.js';
 
@@ -65,7 +67,7 @@ const lane = (t: { after(fn: () => void): void }) => {
         await manager.openProject(config);
         return manager;
     };
-    return { operator, open, close, reopen, sql, delete_skill_rows, set_skill_field, skill_rows };
+    return { db_path, operator, open, close, reopen, sql, delete_skill_rows, set_skill_field, skill_rows };
 };
 
 const matched = async (manager: project_memory) => (await manager.matchSkills('release', 'release checklist')).map((match) => [match.skill.version, match.skill.instructions]);
@@ -304,4 +306,41 @@ test('an asset source type changed in the database invalidates its approval', as
     const asset = await (await reopen()).getAsset('release', wiki.asset_id);
     assert.equal(asset?.status, 'candidate');
     assert.equal(asset?.status === 'candidate' && asset.approval_problem, 'signature invalid');
+});
+
+test('the approval problem says whether the key is missing, the approval is in the old format, or its signature is invalid', async (t) => {
+    const { db_path, operator, open, close, reopen, set_skill_field } = lane(t);
+    const manager = await open();
+    await manager.createProject(config);
+    await manager.createSkill('release', release_skill);
+    await approve(manager, operator);
+    await close();
+    const memory = createMemory({ store: 'sqlite', db_path });
+    t.after(() => memory.close());
+    const keyless = new project_memory({ memory, ...config, verifier: rejecting_verifier });
+    await keyless.openProject(config);
+    const without_key = await keyless.getSkill('release', release_skill.skill_id);
+    assert.equal(without_key?.status === 'proposed' && without_key.approval_problem, 'no key installed');
+    await memory.close();
+    assert.equal(set_skill_field(2, '$.metadata.skill_approval.not_after', null), 1);
+    const old_format = await (await reopen()).getSkill('release', release_skill.skill_id);
+    assert.equal(old_format?.status === 'proposed' && old_format.approval_problem, 'old approval format');
+});
+
+test('a renewal review names the version and date it renews and makes no claim about what changed', async (t) => {
+    const { operator, open } = lane(t);
+    const manager = await open();
+    await manager.createProject(config);
+    await manager.createSkill('release', release_skill);
+    const first = await approve(manager, operator, { at: Date.now() - 10 * day, days: 14 });
+    let seen: approval_request | null = null;
+    await manager.approveChange('release', { kind: 'skill', op: 'approve', skill_id: release_skill.skill_id }, (request) => {
+        seen = request;
+        return operator.signer(request);
+    }, { days: 30 });
+    const review = (seen as approval_request | null)!.review;
+    assert.deepEqual(review.renews, { version: first.skill.version, approved_at: first.skill.updated_at, not_after: first.skill.approval.payload.not_after });
+    const text = review_text(seen!);
+    assert.match(text, new RegExp(`Renewing the approval of v${first.skill.version}, approved \\d{4}-\\d{2}-\\d{2}`));
+    assert.doesNotMatch(text, /nothing/);
 });

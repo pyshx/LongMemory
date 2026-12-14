@@ -108,4 +108,7 @@ const current_verifier = (): approval_verifier => {
     return current.verifier;
 };
 
-export const installed_verifier: approval_verifier = { verify: (payload, signature) => current_verifier().verify(payload, signature) };
+export const installed_verifier: approval_verifier = {
+    verify: (payload, signature) => current_verifier().verify(payload, signature),
+    key_installed: () => current_verifier() !== rejecting_verifier,
+};

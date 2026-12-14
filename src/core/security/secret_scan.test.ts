@@ -187,10 +187,10 @@ test('an Authorization bearer header is reported, a placeholder is not', () => {
 
 test('a credential assignment in chat is reported, prose after a colon is not', () => {
     const value = `${random_chars('chat', ALNUM, 10)}7!`;
-    for (const text of [`password=${value}`, `api_key: ${value}`, `TOKEN:${value}`, `secret = ${value}`]) {
+    for (const text of [`password=${value}`, `api_key: ${value}`, `TOKEN:${value}`, `secret = ${value}`, `DB_PASSWORD=${value}`]) {
         assert.ok(scan_for_secrets(text).includes('chat-credential-assignment'), text);
     }
-    for (const text of ['Password: rotated every 90 days', 'secret: kubernetes', 'token: refreshTokenExpiry', 'password: <redacted>']) {
+    for (const text of ['Password: rotated every 90 days', 'secret: kubernetes', 'token: refreshTokenExpiry', 'password: <redacted>', 'project:h-skill-secret:skills:deploy-1', 'asset:lane-token:v2/2026-12-15']) {
         assert.deepEqual(scan_for_secrets(text), [], text);
     }
 });

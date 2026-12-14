@@ -90,7 +90,7 @@
       "exec": [
         "sh",
         "-c",
-        "(sleep 2; printf 'x\\n') | script -q /dev/null node \"$0\" session wiki --from codex --all --status approved --db \"$1\" --project stored-text",
+        "(sleep 2; printf 'x\\n') | script -q /dev/null node \"$0\" session wiki --from codex --all --status approved --db \"$1\" --project stored-text-lane",
         "${CLI}",
         "${DB}"
       ],

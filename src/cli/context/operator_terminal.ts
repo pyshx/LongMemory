@@ -15,8 +15,3 @@
 
 
 export const at_operator_terminal = (): boolean => Boolean(process.stdin.isTTY && process.stdout.isTTY);
-
-// JSON quoting escapes C0 controls; C1 controls and format characters such as bidi overrides
-// pass through it and can still reorder or hide text on a terminal.
-export const terminal_safe = (text: string): string =>
-    JSON.stringify(text).replace(/[\u0080-\u009f\p{Cf}]/gu, (char) => `\\u{${(char.codePointAt(0) ?? 0).toString(16)}}`);

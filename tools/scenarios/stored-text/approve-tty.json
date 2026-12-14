@@ -28,34 +28,38 @@
       }
     },
     {
-      "name": "skill approve at a terminal with the id typed back is refused without an installed key",
+      "name": "skill approve at a terminal with the id typed back shows the review, then is refused without an installed key before asking for the id",
       "exec": [
         "sh",
         "-c",
-        "(sleep 2; printf 'skill:cleanup\\n') | script -q /dev/null node \"$0\" skill approve skill:cleanup --db \"$1\" --project stored-text",
+        "(sleep 2; printf 'skill:cleanup\\n') | script -q /dev/null node \"$0\" skill approve skill:cleanup --db \"$1\" --project stored-text-lane",
         "${CLI}",
         "${DB}"
       ],
       "expect": {
         "error": true,
         "contains": [
+          "Signed payload:",
           "no approval key is installed"
+        ],
+        "not_contains": [
+          "to approve:"
         ]
       }
     },
     {
-      "name": "skill bind at a terminal is refused without an installed key",
+      "name": "skill bind at a terminal is refused while the skill is not active",
       "exec": [
         "sh",
         "-c",
-        "(sleep 2; printf 'skill:cleanup\\n') | script -q /dev/null node \"$0\" skill bind skill:cleanup --agents codex --db \"$1\" --project stored-text",
+        "(sleep 2; printf 'skill:cleanup\\n') | script -q /dev/null node \"$0\" skill bind skill:cleanup --agents codex --db \"$1\" --project stored-text-lane",
         "${CLI}",
         "${DB}"
       ],
       "expect": {
         "error": true,
         "contains": [
-          "no approval key is installed"
+          "active skill skill:cleanup was not found"
         ]
       }
     },
@@ -129,34 +133,42 @@
       }
     },
     {
-      "name": "asset govern --status approved at a terminal with the id typed back is refused without an installed key",
+      "name": "asset govern --status approved at a terminal with the id typed back shows the review, then is refused without an installed key before asking for the id",
       "exec": [
         "sh",
         "-c",
-        "(sleep 2; printf 'asset:wiki\\n') | script -q /dev/null node \"$0\" asset govern asset:wiki --status approved --db \"$1\" --project stored-text",
+        "(sleep 2; printf 'asset:wiki\\n') | script -q /dev/null node \"$0\" asset govern asset:wiki --status approved --db \"$1\" --project stored-text-lane",
         "${CLI}",
         "${DB}"
       ],
       "expect": {
         "error": true,
         "contains": [
+          "Signed payload:",
           "no approval key is installed"
+        ],
+        "not_contains": [
+          "to approve:"
         ]
       }
     },
     {
-      "name": "asset govern with a direct binding at a terminal is refused without an installed key",
+      "name": "asset govern with a direct binding at a terminal shows the review, then is refused without an installed key before asking for the id",
       "exec": [
         "sh",
         "-c",
-        "(sleep 2; printf 'asset:wiki\\n') | script -q /dev/null node \"$0\" asset govern asset:wiki --mode direct --agents codex --db \"$1\" --project stored-text",
+        "(sleep 2; printf 'asset:wiki\\n') | script -q /dev/null node \"$0\" asset govern asset:wiki --mode direct --agents codex --db \"$1\" --project stored-text-lane",
         "${CLI}",
         "${DB}"
       ],
       "expect": {
         "error": true,
         "contains": [
+          "Signed payload:",
           "no approval key is installed"
+        ],
+        "not_contains": [
+          "to approve:"
         ]
       }
     },

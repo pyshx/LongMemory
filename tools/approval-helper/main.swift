@@ -65,33 +65,6 @@ func create_key(_ path: String) -> SecureEnclave.P256.Signing.PrivateKey {
     return key
 }
 
-func printable(_ text: String, limit: Int) -> String {
-    let kept = text.unicodeScalars.map { scalar -> Character in
-        switch scalar.properties.generalCategory {
-        case .control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .surrogate, .unassigned: return "?"
-        default: return Character(scalar)
-        }
-    }
-    let clean = String(kept)
-    return clean.count > limit ? String(clean.prefix(limit)) + "..." : clean
-}
-
-func reason(for payload: Data) -> String {
-    guard payload.count <= 1 << 20,
-          let object = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],
-          object["v"] as? Int == 1,
-          let kind = object["kind"] as? String, kind == "skill" || kind == "asset",
-          let id = object["id"] as? String,
-          let version = object["version"] as? Int,
-          let hash = object["content_sha256"] as? String, hash.count == 64,
-          let agents = object["agents"] as? [Any] else {
-        stop(.failed, "the payload is not a LongMemory approval payload")
-    }
-    let mode = object["injection_mode"] as? String ?? "no"
-    let bindings = agents.isEmpty ? "every agent" : "\(agents.count) binding\(agents.count == 1 ? "" : "s")"
-    return "approve \(kind) \(printable(id, limit: 80)) v\(version), content \(hash.prefix(12)), \(printable(mode, limit: 12)) injection, \(bindings)"
-}
-
 guard getuid() != 0, geteuid() != 0 else { stop(.failed, "refusing to run as root: the approval key belongs to the operator's own user") }
 guard SecureEnclave.isAvailable else { stop(.failed, "this Mac has no Secure Enclave") }
 
@@ -104,7 +77,8 @@ case "pubkey" where arguments.count == 1:
 case "sign" where arguments.count == 2:
     guard let payload = Data(base64Encoded: arguments[1]) else { stop(.failed, "the payload is not base64") }
     let context = LAContext()
-    context.localizedReason = reason(for: payload)
+    guard let reason = approval_reason(payload) else { stop(.failed, "the payload is not a LongMemory approval payload") }
+    context.localizedReason = reason
     guard let key = load_key(key_file(), context) else { stop(.no_key, "no approval key exists; create one with: longmemory approval pubkey") }
     do { print(try key.signature(for: payload).derRepresentation.base64EncodedString()) }
     catch { stop(.cancelled, "Touch ID did not authorize the signature: \(error.localizedDescription)") }

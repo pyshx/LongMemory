@@ -15,6 +15,7 @@
 
 import type { cli_context, cli_io } from '../context/cli_context.js';
 import { control_error } from '../../control/errors.js';
+import { escape_json, inert_text } from '../../core/security/envelope.js';
 import { render_json } from './json.js';
 import { panel } from './panel.js';
 
@@ -57,12 +58,12 @@ export const normalize_error = (error: unknown) => {
 export function render_error(context: cli_context | null, io: cli_io, error: unknown): number {
     const value = normalize_error(error);
     if (!context || context.json) {
-        io.stderr(render_json({ ok: false, error: { code: value.code, message: value.message, details: value.details, suggestion: value.suggestion } }, context?.pretty ?? false));
+        io.stderr(escape_json(render_json({ ok: false, error: { code: value.code, message: value.message, details: value.details, suggestion: value.suggestion } }, context?.pretty ?? false)));
     } else {
         io.stderr(panel('', context.colors, {
             title: `Error: ${value.code}`,
             kind: 'danger', width: context.terminal_width,
-            rows: [['Cause', value.message], ['Fix', value.fix || 'Review the command arguments and try again.'], ['Try', value.suggestion || 'longmemory help']],
+            rows: [['Cause', inert_text(value.message)], ['Fix', inert_text(value.fix || 'Review the command arguments and try again.')], ['Try', inert_text(value.suggestion || 'longmemory help')]],
         }));
     }
     return value.exit_code;

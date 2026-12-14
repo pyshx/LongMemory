@@ -89,6 +89,8 @@ export const escape_json = (json: string): string => escape_body(json, json_esca
 
 export const inert_text = (text: string): string => escape_body(text, visible_escape, () => '&lt;');
 
+export const inert_line = (text: string): string => inert_text(text).replace(/[\n\t]/g, visible_escape);
+
 export const envelope_json = (value: unknown, replacer?: (key: string, value: unknown) => unknown, space?: number): string =>
     wrap(escape_json(JSON.stringify(value, replacer, space)));
 

@@ -13,8 +13,6 @@
  */
 
 
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
 import type { cli_command } from '../context/cli_context.js';
 import { command_flags, with_project } from '../context/cli_context.js';
 import { emit } from '../output/pretty.js';
@@ -24,7 +22,6 @@ export const init_command: cli_command = async (context) => {
     command_flags(context, []);
     const next_commands = ['longmemory mcp', 'longmemory agent preflight "your task"'];
     if (!context.dry_run) {
-        mkdirSync(dirname(context.db_path), { recursive: true });
         await with_project(context, (project) => Promise.resolve(project.getProject(context.project_id)));
     }
     const result = { ok: true, project: context.project_id, db_path: context.db_path, dry_run: context.dry_run, next_commands };

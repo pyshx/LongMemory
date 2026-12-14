@@ -13,8 +13,9 @@
  */
 
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { ensure_private_dir, ensure_private_file } from '../../core/security/private_files.js';
 import { scan_for_secrets, SecretDetectedError } from '../../core/security/secret_scan.js';
 import { match_needles } from '../../stores/sqlite/purge.js';
 import type { mcp_tool_name } from './tool_allowlist.js';
@@ -40,6 +41,7 @@ function withhold_value_holding_secret(value: string): string {
 
 export class mcp_audit_log {
     private readonly values: mcp_audit_entry[] = [];
+    private secured = false;
 
     constructor(private readonly path: string | null = null) {}
 
@@ -55,7 +57,11 @@ export class mcp_audit_log {
         };
         this.values.push(value);
         if (this.path) {
-            mkdirSync(dirname(this.path), { recursive: true });
+            if (!this.secured) {
+                ensure_private_dir(dirname(this.path));
+                ensure_private_file(this.path);
+                this.secured = true;
+            }
             appendFileSync(this.path, `${JSON.stringify(value)}\n`, 'utf8');
         }
         return value;

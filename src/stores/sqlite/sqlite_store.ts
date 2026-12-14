@@ -14,6 +14,8 @@
 
 
 import Database from 'better-sqlite3';
+import { dirname } from 'node:path';
+import { ensure_private_dir, ensure_private_file, secure_sqlite_sidecars } from '../../core/security/private_files.js';
 import { EdgeContext, type EdgeAuditEntry, type EdgeExecutionResult } from '../../core/edges/edge_context.js';
 import { default_edge_registry, type EdgeRegistry } from '../../core/edges/edge_registry.js';
 import { insert_edge } from '../../core/edges/edge_runtime.js';
@@ -63,6 +65,12 @@ export class SqliteStore implements MemoryStore {
         this.tenant_id = options.tenant_id ?? 'default';
         this.user_id = options.user_id ?? 'default';
         this.now = options.now ?? (() => Date.now());
+        const private_file = path !== ':memory:' && !(options.readonly ?? false);
+        // Pre-creating the db 0600 makes SQLite create its WAL and SHM files with the same mode.
+        if (private_file) {
+            ensure_private_dir(dirname(path));
+            ensure_private_file(path);
+        }
         this.database = new Database(path, {
             readonly: options.readonly ?? false,
             fileMustExist: options.file_must_exist ?? false,
@@ -70,7 +78,10 @@ export class SqliteStore implements MemoryStore {
         this.database.pragma('foreign_keys = ON');
         this.database.pragma('busy_timeout = 5000');
         if (!(options.readonly ?? false)) {
-            if (path !== ':memory:') this.database.pragma('journal_mode = WAL');
+            if (private_file) {
+                this.database.pragma('journal_mode = WAL');
+                secure_sqlite_sidecars(path);
+            }
             this.database.pragma('synchronous = NORMAL');
             this.database.pragma('secure_delete = ON');
             apply_migrations(this.database, this.now());

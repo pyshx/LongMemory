@@ -13,7 +13,8 @@
 */
 
 import Database from 'better-sqlite3';
-import { chmodSync, mkdirSync } from 'node:fs';
+import { chmodSync } from 'node:fs';
+import { ensure_private_dir, secure_sqlite_sidecars } from '../core/security/private_files.js';
 import { dirname } from 'node:path';
 import { assert_no_secrets, scannable_texts } from '../core/security/secret_scan.js';
 import { control_error } from './errors.js';
@@ -148,9 +149,7 @@ export class control_db {
     constructor(path = ':memory:', options: control_db_options = {}) {
         this.path = path;
         this.now = options.now ?? (() => Date.now());
-        // Newly created directories get 0700; a pre-existing parent is left alone because it may be
-        // shared (e.g. /tmp), and the 0600 database file is what protects its contents.
-        if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+        if (path !== ':memory:') ensure_private_dir(dirname(path));
         this.database = new Database(path);
         try {
             this.database.pragma('foreign_keys = ON');
@@ -432,13 +431,7 @@ export class control_db {
         if (this.path === ':memory:') return;
         // The primary database holds token hashes and identities: a failed chmod must fail closed.
         chmodSync(this.path, 0o600);
-        for (const sidecar of [`${this.path}-wal`, `${this.path}-shm`]) {
-            try {
-                chmodSync(sidecar, 0o600);
-            } catch (error) {
-                if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-            }
-        }
+        secure_sqlite_sidecars(this.path);
     }
 
     private require_user(id: string): control_user {

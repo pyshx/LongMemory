@@ -361,7 +361,7 @@ export class project_memory {
         return get_project_skill(this, project_id, skill_id);
     }
 
-    listSkills(project_id: string, statuses?: ReadonlySet<project_skill_status>): Promise<project_skill[]> {
+    listSkills(project_id: string, statuses: ReadonlySet<project_skill_status>): Promise<project_skill[]> {
         this.state(project_id);
         return list_project_skills(this, project_id, statuses);
     }
@@ -376,9 +376,9 @@ export class project_memory {
         return this.serialized(() => bind_project_skill(this, project_id, skill_id, agent_ids, at));
     }
 
-    approveSkill(project_id: string, skill_id: string, version: number, at?: number): Promise<project_skill> {
+    approveSkill(project_id: string, skill_id: string, reviewed_version: number, at?: number): Promise<project_skill> {
         this.state(project_id);
-        return this.serialized(() => approve_project_skill(this, project_id, skill_id, version, at));
+        return this.serialized(() => approve_project_skill(this, project_id, skill_id, reviewed_version, at));
     }
 
     archiveSkill(project_id: string, skill_id: string, at?: number): Promise<project_skill> {
@@ -698,7 +698,7 @@ export const getProjectDecisions = (manager: project_memory, project_id: string)
 export const getProjectTasks = (manager: project_memory, project_id: string) => manager.getProjectTasks(project_id);
 export const createProjectSkill = (manager: project_memory, project_id: string, input: project_skill_input) => manager.createSkill(project_id, input);
 export const getProjectSkill = (manager: project_memory, project_id: string, skill_id: string) => manager.getSkill(project_id, skill_id);
-export const listProjectSkills = (manager: project_memory, project_id: string, statuses?: ReadonlySet<project_skill_status>) => manager.listSkills(project_id, statuses);
+export const listProjectSkills = (manager: project_memory, project_id: string, statuses: ReadonlySet<project_skill_status>) => manager.listSkills(project_id, statuses);
 export const matchProjectSkills = (manager: project_memory, project_id: string, query: string, agent_id?: string, limit?: number) => manager.matchSkills(project_id, query, agent_id, limit);
 export const bindProjectSkill = (manager: project_memory, project_id: string, skill_id: string, agent_ids: string[], at?: number) => manager.bindSkill(project_id, skill_id, agent_ids, at);
 export const archiveProjectSkill = (manager: project_memory, project_id: string, skill_id: string, at?: number) => manager.archiveSkill(project_id, skill_id, at);

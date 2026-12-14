@@ -14,6 +14,7 @@
 
 import { ResourceTemplate as resource_template } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { McpServer as mcp_server_sdk } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { active_skill_status } from '../../core/project/project_skills.js';
 import type { mcp_runtime } from '../runtime.js';
 import { project_resource_schema } from '../schemas/resource_schemas.js';
 import { resolve_project } from '../security/permissions.js';
@@ -28,7 +29,7 @@ export function register_skills_resource(server: mcp_server_sdk, runtime: mcp_ru
         const manager = await runtime.find_project(project_id);
         if (!manager) return missing_project_resource(uri, project_id, runtime.space, { skills: [] });
         const skills = [];
-        for (const skill of await manager.listSkills(project_id)) {
+        for (const skill of await manager.listSkills(project_id, active_skill_status)) {
             const asset = await manager.getAsset(project_id, `asset:skill:${skill.skill_id}`);
             if (!asset) { skills.push(skill); continue; }
             const decision = await manager.decideAssetAccess(project_id, asset.asset_id, {

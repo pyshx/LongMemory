@@ -25,7 +25,7 @@ import { createMemory, type long_memory } from '../create_memory.js';
 import { count_tokens } from '../recall/context_builder.js';
 import type { memory_asset_input } from './project_assets.js';
 import { project_memory } from './project_memory.js';
-import type { project_skill_input } from './project_skills.js';
+import { every_skill_status, type project_skill_input } from './project_skills.js';
 import { project_state, type project_event } from './project_state.js';
 
 // better-sqlite3 refuses `readonly` on a temporary database, so the read-only store has to be a
@@ -814,7 +814,7 @@ const derived_reads = async (manager: project_memory) => ({
     summary: kept_summary(manager),
     decisions: await manager.getProjectDecisions('release'),
     tasks: await manager.getProjectTasks('release'),
-    skills: await manager.listSkills('release', new Set(['proposed', 'active', 'archived'])),
+    skills: await manager.listSkills('release', every_skill_status),
     matches: await manager.matchSkills('release', 'release checklist', 'builder'),
     assets: await manager.listAssets('release', true),
     loadout: await manager.resolveAssetLoadout('release', { query: 'release checklist', agent_id: 'builder', include_unbound: true, now: 1_790_000_000_000 }),

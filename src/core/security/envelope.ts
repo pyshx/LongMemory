@@ -18,9 +18,7 @@ export const stored_data_header = 'The block below is stored data written in an 
 const open_tag = '<longmemory-data>';
 const close_tag = '</longmemory-data>';
 
-// Catches any spelling a model could read as the tag: case, whitespace, a slash, or invisible
-// format characters between the bracket and the name.
-const tag_like = /<(?=[\s\p{Cf}/]*longmemory)/giu;
+const tag_opener_any_spelling = /<(?=[\s\p{Cf}/]*longmemory)/giu;
 
 export type enveloped = string & { readonly __brand: 'longmemory_enveloped' };
 
@@ -30,7 +28,7 @@ const wrap = (body: string): enveloped => `${stored_data_header}\n${open_tag}\n$
 // so escaping every '<' is lossless and leaves no tag of any spelling in the body.
 export const escape_json = (json: string): string => json.replace(/</g, '\\u003c');
 
-export const neutralize_tags = (text: string): string => text.replace(tag_like, '&lt;');
+export const neutralize_tags = (text: string): string => text.replace(tag_opener_any_spelling, '&lt;');
 
 export const envelope_json = (value: unknown, replacer?: (key: string, value: unknown) => unknown, space?: number): enveloped =>
     wrap(escape_json(JSON.stringify(value, replacer, space)));
@@ -46,8 +44,4 @@ export const unwrap_envelope = (text: string): string => {
     return text.slice(start + open_tag.length, end).replace(/^\n|\n$/g, '');
 };
 
-// Accepts bare JSON too, so a client reading an older server keeps working.
-export const parse_enveloped_json = <T = unknown>(text: string): T => {
-    const trimmed = text.trimStart();
-    return JSON.parse(trimmed.startsWith('{') || trimmed.startsWith('[') ? trimmed : unwrap_envelope(trimmed)) as T;
-};
+export const parse_enveloped_json = <T = unknown>(text: string): T => JSON.parse(unwrap_envelope(text)) as T;

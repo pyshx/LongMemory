@@ -13,7 +13,6 @@
  */
 
 
-import { assert_memory_text_size } from './security/limits.js';
 import { IngestEngine, IngestTransaction, sketch_operations_for, type IngestResult, type MemoryEvent } from './engine/index.js';
 import { EdgeContext } from './edges/edge_context.js';
 import { insert_edge } from './edges/edge_runtime.js';
@@ -44,6 +43,7 @@ import { detect_language, type language_code } from './i18n/language_detection.j
 import { deterministic_multilingual_embeddings, type multilingual_embedding_provider } from './i18n/multilingual_embeddings.js';
 import { sha256_hex } from './hash/content_hash.js';
 import type { embedding_context } from './embeddings/types.js';
+import { assert_memory_text_size } from './security/limits.js';
 
 export type memory_store_kind = 'memory' | 'sqlite';
 export type recall_mode = 'strict' | 'historical' | 'associative' | 'world_grounded';

@@ -16,6 +16,7 @@
 import type { memory_asset_binding, memory_asset_input, memory_asset_loadout_input } from '../../../core/project/project_assets.js';
 import type { cli_context } from '../../context/cli_context.js';
 import { flag, list_flag } from '../../context/cli_context.js';
+import { at_operator_terminal } from '../../context/operator_terminal.js';
 
 export const json_object = <T extends Record<string, unknown>>(raw: string | undefined, name: string): Partial<T> => {
     if (!raw) return {};
@@ -26,9 +27,8 @@ export const json_object = <T extends Record<string, unknown>>(raw: string | und
     } catch (error) { throw new Error(`--${name} must be a JSON object: ${error instanceof Error ? error.message : String(error)}`); }
 };
 
-// Agents run the CLI without a terminal, so a terminal is what marks the operator here.
 export const assert_operator_change = (reason: string | null): void => {
-    if (reason && !(process.stdin.isTTY && process.stdout.isTTY)) throw new Error(`${reason}; run this command at an interactive terminal`);
+    if (reason && !at_operator_terminal()) throw new Error(`${reason}; run this command at an interactive terminal`);
 };
 
 export const binding_flags = (context: cli_context): memory_asset_binding[] => {

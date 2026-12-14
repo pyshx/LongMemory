@@ -13,15 +13,15 @@
  */
 
 
-import type { project_skill_status } from '../../../core/project/project_skills.js';
+import { active_skill_status, every_skill_status, type project_skill_status } from '../../../core/project/project_skills.js';
 import type { cli_command } from '../../context/cli_context.js';
 import { command_flags, has, with_project } from '../../context/cli_context.js';
 import { emit } from '../../output/pretty.js';
 
 export const skill_list_command: cli_command = async (context) => {
     command_flags(context, ['all', 'proposed']);
-    const statuses: ReadonlySet<project_skill_status> = has(context, 'all') ? new Set(['proposed', 'active', 'archived'])
-        : has(context, 'proposed') ? new Set(['proposed']) : new Set(['active']);
+    const statuses: ReadonlySet<project_skill_status> = has(context, 'all') ? every_skill_status
+        : has(context, 'proposed') ? new Set(['proposed']) : active_skill_status;
     const skills = await with_project(context, (project) => project.listSkills(context.project_id, statuses));
     emit(context, { ok: true, project_id: context.project_id, count: skills.length, skills }, () => skills.length
         ? skills.map((skill) => `${skill.name} v${skill.version} · ${skill.status} · ${skill.skill_id}`).join('\n')

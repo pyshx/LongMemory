@@ -18,6 +18,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createMemory } from '../create_memory.js';
 import { project_memory } from './project_memory.js';
+import { active_skill_status } from './project_skills.js';
 
 const release_skill = { name: 'Release checklist', description: 'Steps before a release.', instructions: ['Tag the build.'], triggers: ['release'] };
 
@@ -36,7 +37,7 @@ test('a created skill is proposed, unmatched, and absent from the loadout until 
     const skill = await manager.createSkill('release', release_skill);
     assert.equal(skill.status, 'proposed');
     assert.deepEqual(await matched_ids(manager), []);
-    assert.deepEqual(await manager.listSkills('release'), []);
+    assert.deepEqual(await manager.listSkills('release', active_skill_status), []);
     assert.deepEqual((await manager.listSkills('release', new Set(['proposed']))).map((item) => item.skill_id), [skill.skill_id]);
     assert.equal((await manager.getAsset('release', `asset:skill:${skill.skill_id}`))?.status, 'candidate');
     const loadout = await manager.resolveAssetLoadout('release', { query: 'release checklist', include_unbound: true });

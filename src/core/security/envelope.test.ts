@@ -47,8 +47,7 @@ test('stored text that tries to close the envelope stays inside one text envelop
     }
 });
 
-test('bare JSON from an older server still parses, and text with two envelopes is refused', () => {
-    assert.deepEqual(parse_enveloped_json('{"ok":true}'), { ok: true });
+test('text with two envelopes or none is refused', () => {
     assert.throws(() => unwrap_envelope(`${envelope_text('a')}${envelope_text('b')}`), /not one longmemory-data envelope/);
     assert.throws(() => unwrap_envelope('plain text'), /not one longmemory-data envelope/);
 });

@@ -25,9 +25,7 @@ export function banner(context: cli_context): string {
     ].join('\n');
 }
 
-// Commands that print no stored memory text. Every other command, including any added later,
-// wraps its output in the stored-data envelope.
-const plain_commands: ReadonlySet<string> = new Set([
+const commands_without_stored_text: ReadonlySet<string> = new Set([
     'help', 'version', 'doctor', 'status', 'init', 'serve', 'mcp', 'bench', 'tui', 'spaces:list',
     'auth:init', 'auth:login', 'auth:status', 'auth:logout', 'tokens:create', 'tokens:list', 'tokens:revoke',
     'users:create', 'users:list', 'users:disable', 'teams:create', 'teams:list', 'teams:add', 'teams:remove', 'teams:disable',
@@ -35,7 +33,7 @@ const plain_commands: ReadonlySet<string> = new Set([
 ]);
 
 const prints_stored_text = (context: cli_context): boolean =>
-    !context.args.flags.has('version') && !context.args.flags.has('help') && !plain_commands.has(context.args.command);
+    !context.args.flags.has('version') && !context.args.flags.has('help') && !commands_without_stored_text.has(context.args.command);
 
 const render = (context: cli_context, value: unknown): string => prints_stored_text(context)
     ? envelope_json(stable_value(value), undefined, context.pretty ? 2 : 0)

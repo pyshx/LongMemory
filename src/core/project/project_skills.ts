@@ -20,9 +20,10 @@ import type { project_memory } from './project_memory.js';
 
 export type project_skill_visibility = 'private' | 'project' | 'team' | 'restricted';
 
-// A skill an agent writes stays proposed until an operator approves it at a terminal. Only an
-// active skill is matched, bound, or loaded into an agent's context.
 export type project_skill_status = 'proposed' | 'active' | 'archived';
+
+export const active_skill_status: ReadonlySet<project_skill_status> = new Set(['active']);
+export const every_skill_status: ReadonlySet<project_skill_status> = new Set(['proposed', 'active', 'archived']);
 
 const asset_status_for: Record<project_skill_status, 'candidate' | 'approved' | 'archived'> = {
     proposed: 'candidate', active: 'approved', archived: 'archived',
@@ -111,7 +112,7 @@ const skill_nodes = async (manager: project_memory, project_id: string): Promise
 };
 
 export const list_project_skills = async (
-    manager: project_memory, project_id: string, statuses: ReadonlySet<project_skill_status> = new Set(['active']),
+    manager: project_memory, project_id: string, statuses: ReadonlySet<project_skill_status>,
 ): Promise<project_skill[]> => {
     const latest = new Map<string, project_skill>();
     for (const node of await skill_nodes(manager, project_id)) {
@@ -125,7 +126,7 @@ export const list_project_skills = async (
 };
 
 export const get_project_skill = async (manager: project_memory, project_id: string, skill_id: string): Promise<project_skill | null> =>
-    (await list_project_skills(manager, project_id, new Set(['proposed', 'active', 'archived']))).find((skill) => skill.skill_id === skill_id) ?? null;
+    (await list_project_skills(manager, project_id, every_skill_status)).find((skill) => skill.skill_id === skill_id) ?? null;
 
 const write_skill_version = async (
     manager: project_memory, project_id: string, input: project_skill_input, status: Exclude<project_skill_status, 'archived'>,
@@ -180,14 +181,12 @@ export const bind_project_skill = async (manager: project_memory, project_id: st
     return write_skill_version(manager, project_id, { ...skill, owner: skill.owner ?? undefined, agent_ids, at }, 'active');
 };
 
-// The caller passes the version the operator reviewed, so a new version written while they read
-// is never approved in its place.
 export const approve_project_skill = async (
-    manager: project_memory, project_id: string, skill_id: string, version: number, at = Date.now(),
+    manager: project_memory, project_id: string, skill_id: string, reviewed_version: number, at = Date.now(),
 ): Promise<project_skill> => {
     const skill = await get_project_skill(manager, project_id, skill_id);
     if (!skill || skill.status !== 'proposed') throw new Error(`proposed skill ${skill_id} was not found in project ${project_id}`);
-    if (skill.version !== version) throw new Error(`skill ${skill_id} changed to v${skill.version} after v${version} was reviewed`);
+    if (skill.version !== reviewed_version) throw new Error(`skill ${skill_id} changed to v${skill.version} after v${reviewed_version} was reviewed`);
     return write_skill_version(manager, project_id, { ...skill, owner: skill.owner ?? undefined, at }, 'active');
 };
 
@@ -220,7 +219,7 @@ export const archive_project_skill = async (manager: project_memory, project_id:
 export const match_project_skills = async (manager: project_memory, project_id: string, query: string, agent_id?: string, limit = 5): Promise<project_skill_match[]> => {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('skill match limit must be an integer between 1 and 100');
     const query_tokens = tokens(query);
-    return (await list_project_skills(manager, project_id))
+    return (await list_project_skills(manager, project_id, active_skill_status))
         .filter((skill) => !agent_id || !skill.agent_ids.length || skill.agent_ids.includes(agent_id))
         .map((skill) => {
             const matched_triggers = skill.triggers.filter((trigger) => {

@@ -37,7 +37,11 @@ export type extraction_result = {
     };
 };
 
+export const remote_transcription = Symbol('remote_transcription');
+export type remote_transcription_gate = true | (() => void);
+
 export type extraction_input = {
+    [remote_transcription]?: remote_transcription_gate;
     data: Uint8Array | string;
     content_type?: string;
     filename?: string;
@@ -142,6 +146,7 @@ export async function extract_content(input: extraction_input): Promise<extracti
     if (type === 'pdf') return extract_pdf(bytes(input.data));
     if (type === 'docx') return extract_docx(bytes(input.data));
     if (type === 'html') return extract_html(input.data);
+    if ((type === 'audio' || type === 'video') && input[remote_transcription] !== true) throw new Error('audio and video transcription needs --allow-remote-transcription');
     if (type === 'audio') return extract_audio(input);
     if (type === 'video') return extract_video(input);
     const text = typeof input.data === 'string' ? input.data : Buffer.from(input.data).toString('utf8');

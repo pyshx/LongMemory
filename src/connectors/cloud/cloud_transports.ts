@@ -16,12 +16,13 @@
 import { createHash } from 'node:crypto';
 import { connector_transport, connector_transport_error, type connector_transport_options } from '../transports/base.js';
 import type { source_context, source_document, source_item, source_page, source_query } from '../transports/types.js';
-import { detect_content_type, extract_content } from '../extraction/content_extractor.js';
+import { detect_content_type, extract_content, remote_transcription, type remote_transcription_gate } from '../extraction/content_extractor.js';
 
 type json = Record<string, any>;
 const drive_literal = (value: string) => value.replace(/[\\']/g, '\\$&');
 
 export type cloud_transport_options = connector_transport_options & {
+    [remote_transcription]?: remote_transcription_gate;
     access_token?: string;
     page_size?: number;
     folder_id?: string;
@@ -107,7 +108,7 @@ export class google_workspace_transport extends oauth_transport {
             const downloaded = await this.binary(`https://www.googleapis.com/drive/v3/files/${encode(item_id)}?alt=media`, context);
             data = downloaded.data; content_type = detect_content_type(item.name, downloaded.content_type || google_type);
         }
-        const extracted = await extract_content({ data, content_type, filename: item.name, fetch: this.options.fetch });
+        const extracted = await extract_content({ data, content_type, filename: item.name, fetch: this.options.fetch, [remote_transcription]: this.options[remote_transcription] });
         item.etag = file.md5Checksum ?? checksum(data);
         return { item, text: extracted.text, data, analysis: null, metadata: { ...extracted.metadata, provider: this.id, owners: file.owners ?? [], parents: file.parents ?? [] } };
     }
@@ -164,7 +165,7 @@ export class onedrive_transport extends oauth_transport {
         const item = this.item(item_payload);
         const downloaded = await this.binary(`https://graph.microsoft.com/v1.0/me/drive/items/${encode(item_id)}/content`, context);
         const content_type = detect_content_type(item.name, downloaded.content_type || String(item_payload.file?.mimeType ?? ''));
-        const extracted = await extract_content({ data: downloaded.data, content_type, filename: item.name, fetch: this.options.fetch });
+        const extracted = await extract_content({ data: downloaded.data, content_type, filename: item.name, fetch: this.options.fetch, [remote_transcription]: this.options[remote_transcription] });
         item.etag = item_payload.eTag ?? checksum(downloaded.data);
         return { item, text: extracted.text, data: downloaded.data, analysis: null, metadata: { ...extracted.metadata, provider: this.id, parent_reference: item_payload.parentReference, hashes: item_payload.file?.hashes ?? {} } };
     }

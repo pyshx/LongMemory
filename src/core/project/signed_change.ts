@@ -18,6 +18,9 @@ import {
     type approval_payload, type approval_plan, type approval_verifier, type stored_signature, type verified_approval,
 } from '../security/approval.js';
 
+// Approving unchanged content again re-signs only when it moves the expiry out by at least a day.
+const renewal_step_ms = 86_400_000;
+
 type versioned = { readonly version: number; readonly updated_at: number };
 
 export const newer = (left: versioned, right: versioned): boolean =>
@@ -41,7 +44,8 @@ export type signed_change<T extends { readonly approval: verified_approval | nul
 
 export const plan_signed_change = async <T extends { readonly approval: verified_approval | null }>(change: signed_change<T>): Promise<approval_plan<T>> => {
     const { approved_prior, payload } = change;
-    if (approved_prior?.approval && same_approval(approved_prior.approval.payload, payload)) return { unchanged: approved_prior };
+    const prior_approval = approved_prior?.approval?.payload;
+    if (prior_approval && same_approval(prior_approval, payload) && (prior_approval.not_after ?? 0) + renewal_step_ms > (payload.not_after ?? 0)) return { unchanged: approved_prior };
     const previous = await change.last_approved();
     return {
         request: {

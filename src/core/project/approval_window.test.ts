@@ -253,3 +253,20 @@ test('an asset approval expires, and a signed revoke archives the asset', async 
     await assert.rejects(manager.revokeChange('release', { kind: 'asset', asset_id: wiki.asset_id }, operator.signer), /was not found/);
     await assert.rejects(manager.revokeChange('release', { kind: 'asset', asset_id: 'asset:skill:skill:rel' }, operator.signer), /archive the skill instead/);
 });
+
+test('approving unchanged content again renews its expiry, and an approval that would not move it by a day writes nothing', async (t) => {
+    const { operator, open } = lane(t);
+    const manager = await open();
+    await manager.createProject(config);
+    await manager.createSkill('release', release_skill);
+    const first = await approve(manager, operator, { at: Date.now() - 10 * day, days: 14 });
+    assert.equal(first.unchanged, false);
+    const renewed = await approve(manager, operator, { days: 30 });
+    assert.equal(renewed.unchanged, false);
+    assert.equal(renewed.skill.approval.payload.not_after! > first.skill.approval.payload.not_after!, true);
+    const again = await approve(manager, operator, { days: 30 });
+    assert.equal(again.unchanged, true);
+    assert.equal(again.skill.version, renewed.skill.version);
+    const shorter = await approve(manager, operator, { days: 1 });
+    assert.equal(shorter.unchanged, true);
+});

@@ -187,8 +187,10 @@ create a version, so loadout changes remain historically explainable.
 A created skill stays proposed until the operator runs `skill approve` at a
 terminal and confirms with Touch ID. `skill bind` is approved the same way.
 `--days N` sets how long the approval stays valid: 14 days by default, at most
-90. After that the skill reads as proposed until it is approved again.
-`skill reject` and `skill archive` sign a revocation with Touch ID.
+90. After that the skill reads as proposed until it is approved again. Running
+`skill approve` again on an unchanged skill renews the window.
+`skill reject` and `skill archive` sign a revocation with Touch ID, and so
+does `asset govern <asset-id> --status archived`.
 
 ## Operator approval
 

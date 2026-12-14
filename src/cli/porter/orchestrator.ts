@@ -139,7 +139,7 @@ export async function port_sessions(project: project_memory, project_id: string,
             }
             const prepared = messages(session);
             const imported_session_id = `porter:${harness}:${session.source_session_id}:${revision.slice(0, 12)}`;
-            await project.importSession(project_id, {
+            await project.continueSessionAsset(project_id, {
                 session_id: imported_session_id,
                 agent_id: options.agent_id ?? harness,
                 provider: harness,
@@ -156,7 +156,7 @@ export async function port_sessions(project: project_memory, project_id: string,
                     dropped_turns: session.dropped_turns, timestamps_normalized: prepared.normalized,
                     portable_schema_version: session.schema_version, source_metadata: session.source_metadata,
                 },
-            }, { reuse_asset: true });
+            });
             outcomes.push({ source_harness: harness, source_session_id: session.source_session_id, asset_id, imported_session_id, status: prior ? 'updated' : 'created' });
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);

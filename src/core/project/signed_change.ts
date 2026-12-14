@@ -47,9 +47,9 @@ export type signed_change<T extends approvable> = {
 
 export const plan_signed_change = async <T extends approvable>(change: signed_change<T>): Promise<approval_plan<T>> => {
     const { approved_prior, payload } = change;
-    const prior_approval = approved_prior?.approval?.payload;
-    const renewal = prior_approval && same_approval(prior_approval, payload);
-    if (renewal && within_renewal_step(prior_approval.not_after ?? 0, payload.not_after ?? 0)) return { unchanged: approved_prior };
+    const prior_payload = approved_prior?.approval?.payload;
+    const renewal = approved_prior && prior_payload && same_approval(prior_payload, payload) ? { prior: approved_prior, not_after: prior_payload.not_after } : null;
+    if (renewal && within_renewal_step(renewal.not_after ?? 0, payload.not_after ?? 0)) return { unchanged: renewal.prior };
     const previous = await change.last_approved();
     return {
         request: {
@@ -59,7 +59,7 @@ export const plan_signed_change = async <T extends approvable>(change: signed_ch
                 content: change.content,
                 previous_version: previous?.version ?? null,
                 changed: previous ? changed_fields(Object.fromEntries(previous.content), Object.fromEntries(change.content)) : [],
-                renews: renewal && approved_prior ? { version: approved_prior.version, approved_at: approved_prior.updated_at, not_after: prior_approval.not_after } : null,
+                renews: renewal ? { version: renewal.prior.version, approved_at: renewal.prior.updated_at, not_after: renewal.not_after } : null,
             },
         },
         commit: async (signature) => {

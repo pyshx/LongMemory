@@ -19,7 +19,7 @@ import type { memory_asset_binding, memory_asset_injection_mode } from '../proje
 
 export type approval_kind = 'skill' | 'asset';
 export type approval_op = 'approve' | 'revoke';
-export type approval_problem = 'no key installed' | 'old approval format' | 'signature invalid' | 'expired';
+export type approval_problem = 'no usable key' | 'old approval format' | 'signature invalid' | 'expired';
 
 export type approval_payload = {
     readonly v: 2;
@@ -72,11 +72,11 @@ export type verified_approval = { readonly [verified]: true; readonly key_id: st
 
 export interface approval_verifier {
     verify(payload: approval_payload, signature: stored_signature | null): verified_approval | null;
-    key_installed?(): boolean;
+    key_usable?(): boolean;
 }
 
 export const unverified_problem = (signature: stored_signature | null, not_after: number | null, verifier: approval_verifier): approval_problem =>
-    verifier.key_installed?.() === false ? 'no key installed' : signature && not_after === null ? 'old approval format' : 'signature invalid';
+    verifier.key_usable?.() === false ? 'no usable key' : signature && not_after === null ? 'old approval format' : 'signature invalid';
 
 export type installed_key = { readonly key_id: string; readonly public_key: KeyObject };
 
@@ -136,7 +136,7 @@ export const parse_not_after = (value: unknown): number | null => {
 export const stored_approval = (signature: stored_signature, not_after: number | null): Record<string, unknown> =>
     not_after === null ? { ...signature } : { ...signature, not_after };
 
-export const rejecting_verifier: approval_verifier = { verify: () => null, key_installed: () => false };
+export const rejecting_verifier: approval_verifier = { verify: () => null, key_usable: () => false };
 
 const verdict_limit = 4096;
 

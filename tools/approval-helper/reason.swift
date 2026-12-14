@@ -44,7 +44,8 @@ func utc_day(_ epoch_ms: Int) -> String {
     return formatter.string(from: Date(timeIntervalSince1970: Double(epoch_ms) / 1000))
 }
 
-let quote_look_alikes: Set<Unicode.Scalar> = ["\u{2032}", "\u{2033}", "\u{2034}", "\u{2035}", "\u{2036}", "\u{2037}", "\u{2057}", "\u{02BA}", "\u{02DD}", "\u{02EE}", "\u{3003}", "\u{05F4}"]
+let quote_look_alikes: Set<Unicode.Scalar> = ["\u{2032}", "\u{2033}", "\u{2034}", "\u{2035}", "\u{2036}", "\u{2037}", "\u{2057}", "\u{02BA}", "\u{02DD}", "\u{02EE}", "\u{3003}", "\u{05F4}",
+                                                 "\u{275D}", "\u{275E}", "\u{2760}", "\u{1F676}", "\u{1F677}", "\u{1F678}", "\u{02F5}", "\u{02F6}", "\u{A78A}"]
 
 // The target id is quoted, with any quote mark or look-alike in it shown as ?, so it cannot pose as later fields.
 func quoted_id(_ id: String) -> String {

@@ -19,7 +19,8 @@ import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { key_problem_text, read_installed_key, type file_facts, type key_stat } from './approval_key.js';
+import { unverified_problem } from './approval.js';
+import { key_problem_text, read_installed_key, verifier_of, type file_facts, type key_stat } from './approval_key.js';
 import { software_key } from './software_key.test.js';
 
 const root_file: file_facts = { uid: 0, mode: 0o100644, is_file: true, is_directory: false };
@@ -53,6 +54,16 @@ test('a key file not owned by root, or writable by group or world, or in an unsa
     assert.equal(read_installed_key(path, stat_as({}, { uid: 501 })), 'unsafe_directory');
     assert.equal(read_installed_key(path, stat_as({}, { mode: 0o40777 })), 'unsafe_directory');
     assert.equal(read_installed_key(path), 'not_root_owned', 'the real owner of a test file is not root');
+});
+
+test('a key file that is present but refused reads as no usable key', (t) => {
+    const path = join(key_dir(t), 'approval.pub');
+    writeFileSync(path, software_key().pem);
+    for (const stat of [stat_as({ uid: 501 }), stat_as({}, { mode: 0o40777 })]) {
+        const verifier = verifier_of(read_installed_key(path, stat));
+        assert.equal(verifier.key_usable?.(), false);
+        assert.equal(unverified_problem(null, null, verifier), 'no usable key');
+    }
 });
 
 test('the key is refused when any directory above it, up to the root, is unsafe', (t) => {

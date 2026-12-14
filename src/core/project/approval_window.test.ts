@@ -320,7 +320,7 @@ test('the approval problem says whether the key is missing, the approval is in t
     const keyless = new project_memory({ memory, ...config, verifier: rejecting_verifier });
     await keyless.openProject(config);
     const without_key = await keyless.getSkill('release', release_skill.skill_id);
-    assert.equal(without_key?.status === 'proposed' && without_key.approval_problem, 'no key installed');
+    assert.equal(without_key?.status === 'proposed' && without_key.approval_problem, 'no usable key');
     await memory.close();
     assert.equal(set_skill_field(2, '$.metadata.skill_approval.not_after', null), 1);
     const old_format = await (await reopen()).getSkill('release', release_skill.skill_id);
@@ -333,14 +333,16 @@ test('a renewal review names the version and date it renews and makes no claim a
     await manager.createProject(config);
     await manager.createSkill('release', release_skill);
     const first = await approve(manager, operator, { at: Date.now() - 10 * day, days: 14 });
-    let seen: approval_request | null = null;
+    const seen: approval_request[] = [];
     await manager.approveChange('release', { kind: 'skill', op: 'approve', skill_id: release_skill.skill_id }, (request) => {
-        seen = request;
+        seen.push(request);
         return operator.signer(request);
     }, { days: 30 });
-    const review = (seen as approval_request | null)!.review;
+    const [request] = seen;
+    assert.ok(request);
+    const review = request.review;
     assert.deepEqual(review.renews, { version: first.skill.version, approved_at: first.skill.updated_at, not_after: first.skill.approval.payload.not_after });
-    const text = review_text(seen!);
+    const text = review_text(request);
     assert.match(text, new RegExp(`Renewing the approval of v${first.skill.version}, approved \\d{4}-\\d{2}-\\d{2}`));
     assert.doesNotMatch(text, /nothing/);
 });

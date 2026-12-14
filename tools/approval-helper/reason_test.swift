@@ -35,7 +35,7 @@ struct ReasonTest {
     static func main() {
         let plain = approval_reason(payload("skill:cleanup"))
         check(plain == "approve skill skill:cleanup v3 in release, content aaaaaaaaaaaa, until 2027-01-15, mode direct, agents agent \"codex\" direct, framework \"team:pi\" summary",
-              "an approval names op, kind, id, version, project, mode, every agent, content, and expiry: \(plain ?? "nil")")
+              "an approval names op, kind, id, version, project, content, expiry, mode, and every agent: \(plain ?? "nil")")
 
         let revoke = approval_reason(payload("skill:cleanup", extra: ["op": "revoke", "not_after": NSNull(), "injection_mode": NSNull(), "agents": [String]()]))
         check(revoke == "revoke skill skill:cleanup v3 in release, content aaaaaaaaaaaa", "a revoke omits mode, agents, and expiry: \(revoke ?? "nil")")
@@ -52,6 +52,10 @@ struct ReasonTest {
         for (name, mark) in [("curly", "\u{201D}"), ("fullwidth", "\u{FF02}"), ("prime", "\u{2033}")] {
             let faked = approval_reason(payload("skill:a", extra: ["agents": ["agent:codex\(mark) direct, agent \(mark)x:direct:true:false:0.9"]])) ?? ""
             check(faked.hasSuffix("agents agent \"codex? direct, agent ?x\" direct"), "a \(name) quote look-alike in a target id shows as ?: \(faked)")
+        }
+        for mark in ["\u{275D}", "\u{275E}", "\u{2760}", "\u{1F676}", "\u{1F677}", "\u{1F678}", "\u{02F5}", "\u{02F6}", "\u{A78A}"] {
+            let faked = approval_reason(payload("skill:a", extra: ["agents": ["agent:codex\(mark) direct, agent \(mark)x:direct:true:false:0.9"]])) ?? ""
+            check(faked.hasSuffix("agents agent \"codex? direct, agent ?x\" direct"), "an ornament quote look-alike in a target id shows as ?: \(faked)")
         }
 
         let crowd = (0..<40).map { "agent:\(String(repeating: "z", count: 60))\($0):direct:true:false:0.9" }

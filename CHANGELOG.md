@@ -64,8 +64,8 @@ the end of this file for historical context.
 - Added: `revokeChange` on the project memory, which signs a revocation of a
   skill or asset with the operator signer.
 - Added: skill and asset JSON from the CLI, MCP, and REST carries
-  `approval_problem` when a stored approval does not count: `no key
-  installed`, `old approval format`, `expired`, or `signature invalid`.
+  `approval_problem` when a stored approval does not count: `no usable
+  key`, `old approval format`, `expired`, or `signature invalid`.
 - Changed: `asset govern --status archived` refuses any other change flag and
   `--days`.
 - Breaking: memory text is limited to 65536 characters. `ingest` and

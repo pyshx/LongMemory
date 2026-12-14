@@ -85,6 +85,8 @@ export const key_problem_text = (problem: key_problem, path: string = approval_k
     not_p256: `${path} is not a P-256 public key`,
 })[problem];
 
+export const verifier_of = (key: installed_key | key_problem): approval_verifier => typeof key === 'string' ? rejecting_verifier : key_verifier(key);
+
 const recheck_ms = 1_000;
 let current: { identity: string; checked_at: number; verifier: approval_verifier } | null = null;
 
@@ -103,12 +105,11 @@ const current_verifier = (): approval_verifier => {
         current.checked_at = now;
         return current.verifier;
     }
-    const key = read_installed_key();
-    current = { identity: seen, checked_at: now, verifier: typeof key === 'string' ? rejecting_verifier : key_verifier(key) };
+    current = { identity: seen, checked_at: now, verifier: verifier_of(read_installed_key()) };
     return current.verifier;
 };
 
 export const installed_verifier: approval_verifier = {
     verify: (payload, signature) => current_verifier().verify(payload, signature),
-    key_installed: () => current_verifier() !== rejecting_verifier,
+    key_usable: () => current_verifier() !== rejecting_verifier,
 };

@@ -192,7 +192,7 @@ test('the review names the version last approved and what changed since', async 
     await close();
 });
 
-test('an approval signed by another key, or with no key installed, reads as proposed', async () => {
+test('an approval signed by another key, or with no usable key, reads as proposed', async () => {
     const { manager, approve, reopen, close } = await open_project();
     const created = await manager.createSkill('release', release_skill);
     await approve(created.skill_id);

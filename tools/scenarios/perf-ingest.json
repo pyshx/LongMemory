@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {
+      "name": "median latency of 500 longmemory_ingest calls with 2 KB notes, and the secret scanner's median time on the same notes",
+      "exec": ["node", "${TOOLS}/perf/ingest-latency.mjs", "${ROOT}", "500"],
+      "expect": { "ok": true, "contains": ["\"ingest\":{\"median_ms\"", "\"ok\":500}"] }
+    }
+  ]
+}

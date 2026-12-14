@@ -72,6 +72,7 @@ export class SqliteStore implements MemoryStore {
         if (!(options.readonly ?? false)) {
             if (path !== ':memory:') this.database.pragma('journal_mode = WAL');
             this.database.pragma('synchronous = NORMAL');
+            this.database.pragma('secure_delete = ON');
             apply_migrations(this.database, this.now());
         }
         this.startup_integrity_report = options.startup_integrity_check === false

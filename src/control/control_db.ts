@@ -15,6 +15,7 @@
 import Database from 'better-sqlite3';
 import { chmodSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { assert_no_secrets, scannable_texts } from '../core/security/secret_scan.js';
 import { control_error } from './errors.js';
 import { create_token_value, parse_token, secret_matches } from './token.js';
 import type {
@@ -171,6 +172,7 @@ export class control_db {
     }
 
     create_user(input: create_user_input): control_user {
+        assert_no_secrets(...scannable_texts(input));
         assert_id('user', input.id);
         const display_name = input.display_name?.trim() || input.id;
         const personal_partition = input.personal_partition?.trim() || input.id;
@@ -217,6 +219,7 @@ export class control_db {
     set_personal_partition(user_id: string, personal_partition: string): control_user {
         const user = this.require_user(user_id);
         const partition = personal_partition.trim();
+        assert_no_secrets(partition);
         if (!partition) throw new control_error('validation_error', 'personal partition must not be empty');
         assert_partition(partition);
         const owner = this.user_for_partition(partition);
@@ -237,6 +240,7 @@ export class control_db {
     }
 
     create_team(input: create_team_input): control_team {
+        assert_no_secrets(...scannable_texts(input));
         assert_id('team', input.id);
         const name = input.name?.trim() || input.id;
         if (this.get_team(input.id)) throw new control_error('conflict', `team already exists: ${input.id}`);
@@ -321,6 +325,7 @@ export class control_db {
     }
 
     create_token(input: create_token_input): control_token_record & { token: string } {
+        assert_no_secrets(...scannable_texts(input));
         const user = this.require_user(input.user_id);
         if (user.disabled_at !== null) throw new control_error('unauthorized', `user is disabled: ${user.id}`);
         const label = input.label?.trim();

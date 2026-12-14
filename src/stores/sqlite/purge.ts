@@ -34,6 +34,9 @@ type purge_rule = { table: string; id?: string; context?: string; collect?: stri
 const node_rule: purge_rule = { table: 'hydro_nodes', id: 'node_id', collect: ['grounding_ref', `json_extract(content_json, '$.raw')`],
     exact: ['node_id', `json_extract(node_json, '$.metadata.project_id')`], scan: ['node_json', 'content_json', 'facets_json'] };
 
+const project_ids = `'$.contracts.source_permission.project_ids'`;
+const sole_project_of_world = `CASE json_array_length(world_json, ${project_ids}) WHEN 1 THEN json_extract(world_json, ${project_ids} || '[0]') END`;
+
 const dependent_rules: readonly purge_rule[] = [
     { table: 'grounded_facts', id: 'fact_ref', exact: ['fact_ref'], scan: ['statement', 'fact_json'] },
     { table: 'entities', id: 'entity_id', context: `json_extract(entity_json, '$.metadata.context')`, exact: ['entity_id'],
@@ -41,8 +44,9 @@ const dependent_rules: readonly purge_rule[] = [
             WHERE a.tenant_id = entities.tenant_id AND a.user_id = entities.user_id AND a.entity_id = entities.entity_id)`] },
     { table: 'entity_aliases', exact: ['entity_id'] },
     { table: 'hydro_edges', id: 'edge_id', exact: ['from_id', 'to_id'], scan: ['edge_json'] },
-    { table: 'world_node_refs', exact: ['node_id'] },
-    { table: 'world_edge_refs', exact: ['edge_id'] },
+    { table: 'worlds', id: 'world_id', exact: [sole_project_of_world], scan: ['name'] },
+    { table: 'world_node_refs', exact: ['node_id', 'world_id'] },
+    { table: 'world_edge_refs', exact: ['edge_id', 'world_id'] },
     { table: 'memory_contracts', exact: ['node_id'] },
     { table: 'contradictions', id: 'contradiction_id', exact: ['node_a', 'node_b'], scan: ['contradiction_json'] },
     { table: 'audit_log', scan: ['affected_node_ids_json', 'summary', 'audit_json'] },
@@ -51,6 +55,11 @@ const dependent_rules: readonly purge_rule[] = [
 ];
 
 const text = (value: unknown): value is string => typeof value === 'string';
+
+export const match_needles = (needle: string): string[] => {
+    const lowered = needle.toLowerCase();
+    return [...new Set([lowered, JSON.stringify(lowered).slice(1, -1)])];
+};
 
 function purged_text_holds_entity_context(raw: unknown, state: purge_state): boolean {
     const tokens = text(raw) ? JSON.parse(raw) as unknown : null;
@@ -78,7 +87,7 @@ function apply_rule(db: Database.Database, rule: purge_rule, state: purge_state)
 }
 
 function initial_state(selector: purge_selector): purge_state {
-    if (selector.kind === 'match') return { exact_keys: new Set(), lowercase_needles: [selector.text.toLowerCase()] };
+    if (selector.kind === 'match') return { exact_keys: new Set(), lowercase_needles: match_needles(selector.text) };
     return { exact_keys: new Set([selector.kind === 'id' ? selector.id : selector.project_id]), lowercase_needles: [] };
 }
 

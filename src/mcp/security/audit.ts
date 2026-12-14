@@ -16,6 +16,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { scan_for_secrets, SecretDetectedError } from '../../core/security/secret_scan.js';
+import { match_needles } from '../../stores/sqlite/purge.js';
 import type { mcp_tool_name } from './tool_allowlist.js';
 
 export type mcp_audit_entry = {
@@ -67,7 +68,7 @@ export class mcp_audit_log {
 
 export function purge_audit_file(path: string, needles: readonly string[]): number {
     if (!existsSync(path)) return 0;
-    const lowered = needles.filter(Boolean).map((needle) => needle.toLowerCase());
+    const lowered = needles.filter(Boolean).flatMap(match_needles);
     const lines = readFileSync(path, 'utf8').split('\n').filter(Boolean);
     const kept = lines.filter((line) => !lowered.some((needle) => line.toLowerCase().includes(needle)));
     const temp = `${path}.${process.pid}.purge`;

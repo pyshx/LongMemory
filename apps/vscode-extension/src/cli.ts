@@ -17,6 +17,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import * as vscode from 'vscode';
+import { parse_enveloped_json } from './envelope.js';
 
 export class cli_error extends Error {
     constructor(message: string, readonly detail: string, readonly code: number | null) {
@@ -24,7 +25,9 @@ export class cli_error extends Error {
     }
 }
 
-type run_options = { input?: string; timeout_ms?: number; resource?: vscode.Uri };
+// The CLI wraps every --json reply that can carry stored text in one envelope; only commands
+// such as init print plain JSON, and their callers say so.
+type run_options = { input?: string; timeout_ms?: number; resource?: vscode.Uri; plain_json?: true };
 
 const workspace_folder = (resource?: vscode.Uri): vscode.WorkspaceFolder => {
     const target = resource ?? vscode.window.activeTextEditor?.document.uri;
@@ -109,7 +112,7 @@ export class longmemory_cli implements vscode.Disposable {
                     return;
                 }
                 try {
-                    resolve_value(JSON.parse(stdout) as T);
+                    resolve_value((options.plain_json ? JSON.parse(stdout) : parse_enveloped_json(stdout)) as T);
                 } catch (error) {
                     reject(new cli_error('LongMemory returned invalid JSON.', `${error instanceof Error ? error.message : String(error)}\n${stdout}`, code));
                 }

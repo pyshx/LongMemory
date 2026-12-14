@@ -113,7 +113,7 @@ export function activate(context: vscode.ExtensionContext): void {
         vscode.commands.registerCommand('longmemory.refresh', () => run('Refreshing LongMemory', refresh)),
         vscode.commands.registerCommand('longmemory.initialize', async () => {
             const resource = cli.current_resource();
-            const result = await run('Initializing LongMemory', () => cli.run<{ ok: boolean; db_path: string }>(['init'], { resource }));
+            const result = await run('Initializing LongMemory', () => cli.run<{ ok: boolean; db_path: string }>(['init'], { resource, plain_json: true }));
             if (!result) return;
             vscode.window.showInformationMessage(`LongMemory initialized: ${result.db_path}`);
             await refresh();

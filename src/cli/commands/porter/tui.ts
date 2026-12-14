@@ -15,13 +15,15 @@
 
 import { createInterface } from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
+import { inert_line } from '../../../core/security/envelope.js';
 import type { cli_command } from '../../context/cli_context.js';
 import { command_flags, with_project } from '../../context/cli_context.js';
 import { table } from '../../output/table.js';
 import { utility_window } from '../../output/utility_window.js';
 import { detect_harnesses } from '../../porter/detect.js';
-import { discover_sessions, port_sessions, type porter_event } from '../../porter/orchestrator.js';
-import type { harness_id } from '../../porter/types.js';
+import { discover_sessions, port_sessions, type port_outcome, type porter_event } from '../../porter/orchestrator.js';
+import type { harness_id, session_ref } from '../../porter/types.js';
+import type { cli_colors } from '../../theme/colors.js';
 import { format_event, outcome_counts } from './common.js';
 
 export const parse_session_selection = (value: string, total: number): number[] => {
@@ -44,6 +46,12 @@ export const parse_session_selection = (value: string, total: number): number[] 
 
 export const display_workspace = (value: string) => value.split(/[\\/]/).filter(Boolean).at(-1) || 'unknown';
 export const display_timestamp = (value?: number) => value ? new Date(value).toISOString().slice(0, 16).replace('T', ' ') : '—';
+
+export const conversation_list = (refs: readonly session_ref[], colors: cli_colors, width: number): string =>
+    table(refs.map((ref, index) => ({ number: index + 1, workspace: inert_line(display_workspace(ref.cwd)), conversation: inert_line(ref.title), modified: display_timestamp(ref.updated_at) })), [{ key: 'number', label: '#', width: 3 }, { key: 'workspace', label: 'WORKSPACE', min: 14 }, { key: 'conversation', label: 'CONVERSATION', min: 24 }, { key: 'modified', label: 'MODIFIED', width: 16 }], colors, width);
+
+export const receipt_list = (outcomes: readonly port_outcome[], colors: cli_colors, width: number): string =>
+    table(outcomes.map((outcome) => ({ conversation: inert_line(outcome.source_session_id), result: outcome.status, memory: inert_line(outcome.asset_id) })), [{ key: 'conversation', label: 'CONVERSATION', min: 14 }, { key: 'result', label: 'RESULT', width: 9 }, { key: 'memory', label: 'MEMORY RECORD', min: 24 }], colors, width);
 
 type screen_options = { rows?: Array<[string, unknown]>; list?: string; footer?: string };
 
@@ -86,7 +94,7 @@ export const tui_command: cli_command = async (context) => {
                 ['shown', `${shown.length}${refs.length > shown.length ? ' most recent' : ''}`],
                 ['asset', 'Chat Memory · candidate'],
             ],
-            list: table(shown.map((ref, index) => ({ number: index + 1, workspace: display_workspace(ref.cwd), conversation: ref.title, modified: display_timestamp(ref.updated_at) })), [{ key: 'number', label: '#', width: 3 }, { key: 'workspace', label: 'WORKSPACE', min: 14 }, { key: 'conversation', label: 'CONVERSATION', min: 24 }, { key: 'modified', label: 'MODIFIED', width: 16 }], context.colors, context.terminal_width - 4),
+            list: conversation_list(shown, context.colors, context.terminal_width - 4),
             footer: 'Selection: all · comma list 1,3,5 · range 2-6',
         });
         const selected = parse_session_selection(await ask('Keep conversations (all, 1,3, 2-5): '), shown.length);
@@ -121,7 +129,7 @@ export const tui_command: cli_command = async (context) => {
                 ['errors', counts.errors],
                 ['asset type', 'Chat Memory'],
             ],
-            list: table(outcomes.map((outcome) => ({ conversation: outcome.source_session_id, result: outcome.status, memory: outcome.asset_id })), [{ key: 'conversation', label: 'CONVERSATION', min: 14 }, { key: 'result', label: 'RESULT', width: 9 }, { key: 'memory', label: 'MEMORY RECORD', min: 24 }], context.colors, context.terminal_width - 4),
+            list: receipt_list(outcomes, context.colors, context.terminal_width - 4),
             footer: counts.errors ? 'Review error rows above · successful revisions were preserved' : 'Complete · source archives were not modified',
         });
     } finally { prompt.close(); }

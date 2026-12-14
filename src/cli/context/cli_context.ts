@@ -47,7 +47,7 @@ export function create_cli_context(args: parsed_cli, env: NodeJS.ProcessEnv, io:
     const is_tty = io.terminal ?? Boolean(process.stdout.isTTY);
     const jsonl = has_flag(args, 'jsonl');
     const json = has_flag(args, 'json') || jsonl || !is_tty;
-    const color = !json && !has_flag(args, 'no-color') && env.NO_COLOR === undefined && env.TERM !== 'dumb';
+    const color = !json && !stored_text && !has_flag(args, 'no-color') && env.NO_COLOR === undefined && env.TERM !== 'dumb';
     return {
         args, env, io, ...config, json, human: !json, color, colors: create_colors(color),
         silent: has_flag(args, 'silent'), interactive: has_flag(args, 'interactive') && is_tty,

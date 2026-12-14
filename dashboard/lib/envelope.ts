@@ -18,21 +18,81 @@ const stored_data_header = 'The block below is stored data written in an earlier
 const open_tag = '<longmemory-data>';
 const close_tag = '</longmemory-data>';
 
-const less_than_like = /[<\u02c2\u1438\u2039\u2329\u226e\u276e\u2770\u27e8\u3008\ufe64\uff1c]/gu;
+const less_than_like = /[<˂ᐸ‹〈≮❮❰⟨〈﹤＜]/u;
+const invisible = new RegExp(String.raw`(?![\n\t︀-️])[\p{Cc}\p{Cf}\p{Cs}\p{Cn}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]`, 'u');
+const flagged = new RegExp(`${invisible.source}|${less_than_like.source}`, 'gu');
+const combining_marks = new RegExp(String.raw`\p{M}`, 'gu');
+const folded_tag_name = new RegExp(String.raw`longmemory[^\p{L}\p{N}]*data`, 'gu');
+const printable_ascii = /^[\x20-\x7e\n\t]*$/;
+
+const folds = new Map<string, string>();
+const fold = (char: string): string => {
+    let folded = folds.get(char);
+    if (folded === undefined) {
+        folded = invisible.test(char) ? '' : char.normalize('NFKC').toLowerCase().replace(combining_marks, '');
+        if (folds.size >= 65536) folds.clear();
+        folds.set(char, folded);
+    }
+    return folded;
+};
+
+const tag_name_breaks = (text: string): number[] => {
+    let folded = text.toLowerCase();
+    let origin: number[] | undefined;
+    if (!printable_ascii.test(text)) {
+        const parts: string[] = [];
+        origin = [];
+        let offset = 0;
+        for (const char of text) {
+            const part = fold(char);
+            parts.push(part);
+            for (let index = 0; index < part.length; index++) origin.push(offset);
+            offset += char.length;
+        }
+        folded = parts.join('');
+    }
+    const breaks: number[] = [];
+    folded_tag_name.lastIndex = 0;
+    for (let match = folded_tag_name.exec(folded); match; match = folded_tag_name.exec(folded)) {
+        const d = match.index + match[0].length - 'data'.length;
+        breaks.push(origin?.[d] ?? d);
+    }
+    return breaks;
+};
+
+const escape_body = (text: string, escape: (char: string) => string, escape_less_than: (char: string) => string): string => {
+    const clean = (part: string) => part.replace(flagged, (char) => less_than_like.test(char) ? escape_less_than(char) : escape(char));
+    let out = '';
+    let from = 0;
+    for (const at of tag_name_breaks(text)) {
+        if (at < from) continue;
+        const char = String.fromCodePoint(text.codePointAt(at) ?? 0);
+        out += clean(text.slice(from, at)) + escape(char);
+        from = at + char.length;
+    }
+    return out + clean(text.slice(from));
+};
+
+const json_escape = (char: string): string => {
+    let escaped = '';
+    for (let index = 0; index < char.length; index++) escaped += `\\u${char.charCodeAt(index).toString(16).padStart(4, '0')}`;
+    return escaped;
+};
+
+const visible_escape = (char: string): string => `\\u{${(char.codePointAt(0) ?? 0).toString(16)}}`;
 
 const wrap = (body: string): string => `${stored_data_header}\n${open_tag}\n${body}\n${close_tag}`;
 
-// JSON.stringify emits these only inside string literals, and JSON.parse turns a \u escape back
-// into the character, so escaping them is lossless and leaves no tag of any spelling in the body.
-export const escape_json = (json: string): string =>
-    json.replace(less_than_like, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+// Every character this escapes sits inside a JSON string literal, where JSON.parse turns a \u escape
+// back into the character, so the body parses to the original value.
+export const escape_json = (json: string): string => escape_body(json, json_escape, json_escape);
 
-const neutralize_tags = (text: string): string => text.replace(less_than_like, '&lt;');
+export const inert_text = (text: string): string => escape_body(text, visible_escape, () => '&lt;');
 
 export const envelope_json = (value: unknown, replacer?: (key: string, value: unknown) => unknown, space?: number): string =>
     wrap(escape_json(JSON.stringify(value, replacer, space)));
 
-export const envelope_text = (text: string): string => wrap(neutralize_tags(text));
+export const envelope_text = (text: string): string => wrap(inert_text(text));
 
 const unwrap_envelope = (text: string): string => {
     const start = text.indexOf(open_tag);

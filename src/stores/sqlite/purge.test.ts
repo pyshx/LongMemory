@@ -134,15 +134,15 @@ test('purge refuses while another process holds the database', async () => {
     assert.equal(node_ids(seeded.db_path).length, 4, 'refused purge changed nothing');
 });
 
+const quiet = { stdout: () => {}, stderr: () => {}, terminal: false };
 const escaped_text = (marker: string) => `${marker} the "green" pool, see C:\\temp\nfirst line two, plain words`;
 
 for (const [label, needle] of [['a quote', 'the "green" pool'], ['a backslash', 'see C:\\temp'], ['a newline', 'temp\nfirst line'], ['plain words', 'plain words']] as const) {
     test(`purge --match with ${label} removes the stored text and its audit line`, async () => {
         const marker = `Escmarker${seq += 1}q`;
-        const db_path = join(root, `escaped-${seq}.db`);
-        const memory = create_memory({ store: 'sqlite', db_path, enable_cold_log: true });
-        await memory.ingest({ user_id: 'default', text: escaped_text(marker) });
-        await memory.close();
+        const cwd = mkdtempSync(join(root, 'escaped-'));
+        const db_path = join(cwd, 'memory.db');
+        assert.equal(await run_cli_app(['--cwd', cwd, '--db', db_path, '--json', 'ingest', escaped_text(marker)], {}, quiet), 0);
         const audit_path = `${db_path}.mcp-audit.jsonl`;
         writeFileSync(audit_path, `${JSON.stringify({ tool: 'longmemory_ingest', error: `rejected ${escaped_text(marker)}` })}\n`);
 
@@ -167,10 +167,9 @@ test('purge --match removes worlds whose name holds the text', async () => {
 test('purge --project removes the worlds of that project', async () => {
     const cwd = mkdtempSync(join(root, 'project-'));
     const db_path = join(cwd, 'memory.db');
-    const io = { stdout: () => {}, stderr: () => {}, terminal: false };
     for (const project of ['acme-zq', 'other-zq']) {
-        assert.equal(await run_cli_app(['--cwd', cwd, '--db', db_path, '--json', 'project', 'init', '--project', project], {}, io), 0);
-        assert.equal(await run_cli_app(['--cwd', cwd, '--db', db_path, '--json', 'ingest', `note for ${project}`, '--project', project], {}, io), 0);
+        assert.equal(await run_cli_app(['--cwd', cwd, '--db', db_path, '--json', 'project', 'init', '--project', project], {}, quiet), 0);
+        assert.equal(await run_cli_app(['--cwd', cwd, '--db', db_path, '--json', 'ingest', `note for ${project}`, '--project', project], {}, quiet), 0);
     }
     assert.ok(rows_holding(db_path, 'acme-zq').includes('worlds'));
 

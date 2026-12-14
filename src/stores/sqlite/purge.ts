@@ -58,7 +58,9 @@ const text = (value: unknown): value is string => typeof value === 'string';
 
 export const match_needles = (needle: string): string[] => {
     const lowered = needle.toLowerCase();
-    return [...new Set([lowered, JSON.stringify(lowered).slice(1, -1)])];
+    // The claim extractor joins a continuation line to the line before it with one space.
+    const forms = [lowered, lowered.replace(/\s*\n\s*/g, ' ')];
+    return [...new Set(forms.flatMap((form) => [form, JSON.stringify(form).slice(1, -1)]))];
 };
 
 function purged_text_holds_entity_context(raw: unknown, state: purge_state): boolean {

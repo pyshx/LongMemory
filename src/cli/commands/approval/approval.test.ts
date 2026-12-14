@@ -81,6 +81,14 @@ test('skill reject, skill archive, and asset archive sign a revoke, so they refu
     assert.match((await cli('skill', 'list', '--proposed')).text, /"status":"proposed"/);
 });
 
+test('asset govern --status archived refuses --days instead of ignoring it', async (t) => {
+    const { db, cli } = scratch(t);
+    const result = await cli('asset', 'govern', 'asset:wiki', '--status', 'archived', '--days', '30');
+    assert.notEqual(result.code, 0);
+    assert.match(result.text, /asset govern --status archived takes no --days/);
+    assert.equal(existsSync(db), false, 'the refusal comes before the database is opened');
+});
+
 test('asset approval and direct binding refuse without a terminal, and plain writes still work', async (t) => {
     const { cli } = scratch(t);
     const asset = ['--type', 'llm_wiki', '--name', 'Wiki', '--description', 'Pages', '--source-type', 'docs', '--content-ref', 'longmemory://wiki', '--id', 'asset:wiki'];

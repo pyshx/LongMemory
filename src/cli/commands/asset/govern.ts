@@ -35,6 +35,7 @@ export const asset_govern_command: cli_command = async (context) => {
     const days = days_flag(context);
     if (status === 'archived') {
         if (Object.values(patch).some((value) => value !== undefined)) throw new Error('asset govern --status archived takes no other changes');
+        if (days !== undefined) throw new Error('asset govern --status archived takes no --days; a revoke has no expiry');
         const sign = open_operator('asset govern --status archived');
         const { asset } = await with_project(context, (project) => project.revokeChange(context.project_id, { kind: 'asset', asset_id }, sign));
         emit(context, { ok: true, project_id: context.project_id, unchanged: false, asset }, () => `Governed ${asset.name} v${asset.version} · ${asset.status}`);

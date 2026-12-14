@@ -32,7 +32,7 @@ export const asset_govern_command: cli_command = async (context) => {
         bindings: binding_flags(context).length ? binding_flags(context) : structured.bindings,
     };
     const asset = await with_project(context, async (project) => {
-        assert_operator_change(operator_only_reason(await project.getAsset(context.project_id, asset_id), { ...patch, action: 'govern' }));
+        assert_operator_change(operator_only_reason(await project.getAsset(context.project_id, asset_id), patch));
         return project.governAsset(context.project_id, asset_id, patch);
     });
     emit(context, { ok: true, project_id: context.project_id, asset }, () => `Governed ${asset.name} v${asset.version} · ${asset.status}`);

@@ -200,7 +200,6 @@ function parse_json(text) {
     }
 }
 
-// Replies that carry stored memory text come wrapped in one <longmemory-data> block after a header line.
 function parse_reply_json(text) {
     const open = text.indexOf('<longmemory-data>\n');
     const close = text.lastIndexOf('\n</longmemory-data>');
@@ -279,6 +278,7 @@ async function run_step(step, lane, session, log) {
         log(`> kill ${step.kill}`);
         if (step.kill !== 'mcp' || !session.mcp) return { ok: false, failure: 'no running mcp child to kill' };
         session.mcp.kill();
+        session.mcp = undefined;
         return { ok: true };
     }
     if (!session.mcp) {

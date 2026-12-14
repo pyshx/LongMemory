@@ -25,7 +25,7 @@ const required = (value: string | undefined, name: string): string => {
 
 export function register_manage_skill_tool(server: mcp_server_sdk, runtime: mcp_runtime): void {
     server.registerTool('longmemory_manage_skill', {
-        description: 'Create/version, bind, or archive a reusable project Skill.',
+        description: 'Propose a reusable project Skill or a new version of one, or archive a Skill. A proposed Skill is not used until an operator approves it.',
         inputSchema: manage_skill_schema,
         annotations: { readOnlyHint: false, destructiveHint: false },
     }, async (input) => run_audited_tool(runtime, 'longmemory_manage_skill', input, async () => {
@@ -34,10 +34,6 @@ export function register_manage_skill_tool(server: mcp_server_sdk, runtime: mcp_
         assert_write_allowed(child.access, 'longmemory_manage_skill');
         const project_id = child.resolve_project_id(resolve_project(child.access, input.project_id));
         const manager = await child.project(project_id, { create: true });
-        if (input.action === 'bind') {
-            const skill = await manager.bindSkill(project_id, required(input.skill_id, 'skill_id'), input.agent_ids ?? []);
-            return { project_id, action: input.action, skill, space: space.id, space_label: space.label };
-        }
         if (input.action === 'archive') {
             const skill = await manager.archiveSkill(project_id, required(input.skill_id, 'skill_id'));
             return { project_id, action: input.action, skill, space: space.id, space_label: space.label };

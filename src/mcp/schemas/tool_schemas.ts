@@ -13,8 +13,8 @@
  */
 
 
-import { max_memory_text_chars } from '../../core/security/limits.js';
 import * as z from 'zod/v4';
+import { max_memory_text_chars } from '../../core/security/limits.js';
 
 const optional_text = z.string().trim().min(1).optional();
 const memory_text = z.string().trim().min(1).max(max_memory_text_chars);
@@ -46,7 +46,7 @@ export const match_skills_schema = {
 
 export const manage_skill_schema = {
     space,
-    action: z.enum(['create', 'bind', 'archive']),
+    action: z.enum(['create', 'archive']),
     project_id: z.string().trim().min(1),
     skill_id: optional_text,
     name: optional_text,

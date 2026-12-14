@@ -39,7 +39,7 @@ export const asset_register_command: cli_command = async (context) => {
         bindings: binding_flags(context).length ? binding_flags(context) : structured.bindings,
     };
     const asset = await with_project(context, async (project) => {
-        assert_operator_change(operator_only_reason(input.asset_id ? await project.getAsset(context.project_id, input.asset_id) : null, { ...input, action: 'register' }));
+        assert_operator_change(operator_only_reason(input.asset_id ? await project.getAsset(context.project_id, input.asset_id) : null, input));
         return project.registerAsset(context.project_id, input);
     });
     emit(context, { ok: true, project_id: context.project_id, asset }, () => `Registered ${asset.type} ${asset.name} v${asset.version}`);

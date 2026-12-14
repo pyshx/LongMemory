@@ -141,24 +141,21 @@ const transitions: Record<memory_asset_status, ReadonlySet<memory_asset_status>>
 };
 
 export type asset_change = {
-    action: 'register' | 'govern';
     status?: memory_asset_status;
-    type?: memory_asset_type;
     bindings?: readonly Pick<memory_asset_binding, 'injection_mode'>[];
 };
 
-// Approved assets and directly injected skills reach agents as working context, so only an
-// operator at a terminal may create either. Returns why a change needs the operator, or null.
 export const operator_only_reason = (prior: memory_asset | null, change: asset_change): string | null => {
     if (change.status === 'approved') return 'only the operator can approve an asset';
-    if ((change.type ?? prior?.type) === 'skill' && change.bindings?.some((binding) => binding.injection_mode === 'direct')) {
-        return 'only the operator can bind a skill asset for direct injection';
-    }
-    if (change.action === 'register' && prior?.status === 'approved' && change.status === undefined) {
-        return 'only the operator can replace an approved asset; register it with a status such as candidate to propose a new version';
+    if (change.bindings?.some((binding) => binding.injection_mode === 'direct')) return 'only the operator can bind an asset for direct injection';
+    if (prior?.status === 'approved' && change.status === undefined) {
+        return 'only the operator can change an approved asset; set its status to candidate in the same call to propose a change';
     }
     return null;
 };
+
+const governable_keys = ['status', 'visibility', 'team_ids', 'acl', 'bindings', 'confidence', 'expires_at', 'labels', 'metadata', 'description'] as const;
+export type memory_asset_patch = Partial<Pick<memory_asset_input, typeof governable_keys[number]>>;
 
 const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
@@ -305,12 +302,13 @@ export const govern_memory_asset = async (
     manager: project_memory,
     project_id: string,
     asset_id: string,
-    patch: Partial<Pick<memory_asset_input, 'status' | 'visibility' | 'team_ids' | 'acl' | 'bindings' | 'confidence' | 'expires_at' | 'labels' | 'metadata' | 'description'>> & { at?: number },
+    patch: memory_asset_patch & { at?: number },
 ): Promise<memory_asset> => {
     const asset = await get_memory_asset(manager, project_id, asset_id);
     if (!asset) throw new Error(`asset ${asset_id} was not found in project ${project_id}`);
+    const governed = Object.fromEntries(governable_keys.filter((key) => patch[key] !== undefined).map((key) => [key, patch[key]]));
     return register_memory_asset(manager, project_id, {
-        ...asset, ...patch, asset_id, source_ref: asset.source_ref, owner_id: asset.owner_id,
+        ...asset, ...governed, at: patch.at, asset_id, source_ref: asset.source_ref, owner_id: asset.owner_id,
     });
 };
 

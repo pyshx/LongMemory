@@ -52,6 +52,7 @@ import {
     type project_world_kind,
     project_world_kinds,
 } from './project_world.js';
+import { assert_memory_text_size } from '../security/limits.js';
 
 export type project_memory_config = project_config & {
     memory?: long_memory;
@@ -205,6 +206,7 @@ export class project_memory {
         // The event takes its place in the write queue when it is called, and its vector, which
         // depends only on its text, is computed while earlier writes run. Its turn awaits the
         // vector, so a failed embedding fails this write before it reads any state.
+        assert_memory_text_size(event.text);
         return this.serialized(async () => {
             const timed = { ...event, at: event.at ?? Date.now() };
             const embedded = await this.turn_vector(event.text);

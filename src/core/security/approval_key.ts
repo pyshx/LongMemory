@@ -60,8 +60,9 @@ export const read_installed_key = (path: string = approval_key_path, stat: key_s
         const bytes = readFileSync(fd);
         if (bytes.length > max_key_bytes) return 'bad_pem';
         return parse_public_key(bytes.toString('utf8'));
-    } catch {
-        return 'unreadable';
+    } catch (error) {
+        if (typeof (error as NodeJS.ErrnoException).code === 'string') return 'unreadable';
+        throw error;
     } finally { closeSync(fd); }
 };
 

@@ -77,6 +77,14 @@ test('a missing file, a directory, a non-P-256 key, a private key, and garbage a
     assert.equal(read_installed_key(write('huge.pub', 'A'.repeat(10_000)), stat_as()), 'bad_pem');
 });
 
+test('an I/O error reading the key reads as unreadable, and any other error surfaces', (t) => {
+    const path = join(key_dir(t), 'approval.pub');
+    writeFileSync(path, software_key().pem);
+    const io_error = Object.assign(new Error('EIO: i/o error'), { code: 'EIO' });
+    assert.equal(read_installed_key(path, { ...stat_as(), file: () => { throw io_error; } }), 'unreadable');
+    assert.throws(() => read_installed_key(path, { ...stat_as(), directory: () => { throw new TypeError('a bug'); } }), TypeError);
+});
+
 test('every problem has operator-facing text naming the path', () => {
     for (const problem of ['missing', 'unreadable', 'not_regular', 'not_root_owned', 'group_or_world_writable', 'unsafe_directory', 'bad_pem', 'not_p256'] as const) {
         assert.match(key_problem_text(problem, '/x/approval.pub'), /\/x/);

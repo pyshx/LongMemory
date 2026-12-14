@@ -93,22 +93,26 @@ export const parse_signature = (value: unknown): stored_signature | null => {
 
 export const rejecting_verifier: approval_verifier = { verify: () => null };
 
+/** A stored signature is data a database edit can forge, so OpenSSL refusing its bytes is a failed verification. */
+const crypto_error = (error: unknown): boolean => /^ERR_(OSSL|CRYPTO)_/.test(String((error as NodeJS.ErrnoException | null)?.code ?? ''));
+
 const verdict_limit = 4096;
 
 export const key_verifier = (key: installed_key): approval_verifier => {
     const verdicts = new Map<string, verified_approval | null>();
     const decide = (payload: approval_payload, signature: stored_signature, message: string): verified_approval | null => {
+        let valid: boolean;
         try {
-            const valid = verify('sha256', Buffer.from(message, 'utf8'), { key: key.public_key, dsaEncoding: 'der' }, Buffer.from(signature.der_base64, 'base64'));
-            if (!valid) return null;
-            return Object.freeze({ [verified]: true as const, key_id: key.key_id, payload: Object.freeze({ ...payload, agents: Object.freeze([...payload.agents]) }) });
-        } catch {
-            return null;
+            valid = verify('sha256', Buffer.from(message, 'utf8'), { key: key.public_key, dsaEncoding: 'der' }, Buffer.from(signature.der_base64, 'base64'));
+        } catch (error) {
+            if (crypto_error(error)) return null;
+            throw error;
         }
+        if (!valid) return null;
+        return Object.freeze({ [verified]: true as const, key_id: key.key_id, payload: Object.freeze({ ...payload, agents: Object.freeze([...payload.agents]) }) });
     };
     const verify_message = (payload: approval_payload, signature: stored_signature): verified_approval | null => {
-        let message: string;
-        try { message = canonical_payload(payload); } catch { return null; }
+        const message = canonical_payload(payload);
         const cache_key = `${signature.der_base64}|${message}`;
         const cached = verdicts.get(cache_key);
         if (cached !== undefined) {

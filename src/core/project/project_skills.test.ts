@@ -45,7 +45,6 @@ const open_project = async (verifier?: approval_verifier) => {
 
 const matched_ids = async (manager: project_memory) => (await manager.matchSkills('release', 'release checklist')).map((match) => match.skill.skill_id);
 
-// Writes a copy of a stored skill node with some fields replaced, as a raw database edit would.
 const tamper = async (manager: project_memory, memory: ReturnType<typeof createMemory>, skill: project_skill, metadata: Record<string, unknown>) => {
     const stored = (await memory.explain(skill.node_id)).node?.metadata ?? {};
     await manager.ingestProjectEvent('release', {

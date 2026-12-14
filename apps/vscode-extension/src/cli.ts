@@ -25,8 +25,6 @@ export class cli_error extends Error {
     }
 }
 
-// The CLI wraps every --json reply that can carry stored text in one envelope; only commands
-// such as init print plain JSON, and their callers say so.
 type run_options = { input?: string; timeout_ms?: number; resource?: vscode.Uri; plain_json?: true };
 
 const workspace_folder = (resource?: vscode.Uri): vscode.WorkspaceFolder => {

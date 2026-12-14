@@ -78,7 +78,6 @@ export const strongest_injection_mode = (bindings: readonly memory_asset_binding
 export const same_approval = (left: approval_payload, right: approval_payload): boolean =>
     canonical_payload({ ...left, version: 0 }) === canonical_payload({ ...right, version: 0 });
 
-// A list of field names whose canonical value differs between two versions, for the review.
 export const changed_fields = (previous: Record<string, unknown> | null, next: Record<string, unknown>): string[] =>
     previous ? Object.keys(next).filter((key) => canonicalize(previous[key] ?? null) !== canonicalize(next[key] ?? null)) : [];
 

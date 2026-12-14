@@ -73,8 +73,10 @@ export type project_skill_body = {
     updated_at: number;
 };
 
-// A skill is active only while the operator's signature verifies for its current version, content,
-// and agents. invalid_signature marks a proposed skill whose stored status claims more than that.
+/**
+ * A skill is active only while the operator's signature verifies for its current version, content,
+ * and agents. invalid_signature marks a proposed skill whose stored status claims more than that.
+ */
 export type project_skill = project_skill_body & (
     | { status: 'active'; approval: verified_approval }
     | { status: 'proposed'; approval: null; invalid_signature: boolean }
@@ -130,8 +132,6 @@ const skill_fields = (skill: project_skill_body) => ({
     validation: skill.validation, resources: skill.resources, visibility: skill.visibility,
 });
 
-// The bindings a skill's agents stand for: direct injection to each named agent, or to every agent
-// of the project when it names none.
 export const skill_bindings = (agent_ids: readonly string[], created_by: string): memory_asset_binding[] => agent_ids.map((agent_id) => ({
     target_type: 'agent', target_id: agent_id, injection_mode: 'direct', priority: 0.9, required: false, enabled: true, created_by,
 }));
@@ -269,10 +269,6 @@ const review_content = (skill: project_skill_body): review_rows => [
     ['agents', skill.agent_ids.length ? skill.agent_ids : 'every agent of the project'],
 ];
 
-/**
- * Plans the signed next version of a skill. Reading and planning run outside the write queue; the
- * commit re-reads the skill in its turn and refuses when anything wrote a version since the plan.
- */
 export const plan_skill_change = async (
     manager: project_memory, project_id: string, change: skill_approval_change, at = Date.now(),
 ): Promise<approval_plan<active_project_skill>> => {

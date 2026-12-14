@@ -50,7 +50,6 @@ export type memory_asset_binding = {
     created_by: string;
 };
 
-// Only operator approval writes an approved version, so every unsigned write takes one of these.
 export type unsigned_asset_status = Exclude<memory_asset_status, 'approved'>;
 
 export type memory_asset_input = {
@@ -100,8 +99,10 @@ export type memory_asset_body = {
     updated_at: number;
 };
 
-// An asset is approved only while the operator's signature verifies for its current version,
-// content, and bindings. A stored approved status without one reads as candidate.
+/**
+ * An asset is approved only while the operator's signature verifies for its current version,
+ * content, and bindings. A stored approved status without one reads as candidate.
+ */
 export type memory_asset = memory_asset_body & (
     | { status: 'approved'; approval: verified_approval }
     | { status: unsigned_asset_status; approval: null });
@@ -157,6 +158,7 @@ export type memory_asset_loadout = {
 
 const asset_types: memory_asset_type[] = ['chat_memory', 'skill', 'llm_wiki', 'code_graph'];
 const asset_statuses: memory_asset_status[] = ['draft', 'candidate', 'approved', 'deprecated', 'archived', 'failed'];
+const unsigned_statuses = asset_statuses.filter((status): status is unsigned_asset_status => status !== 'approved');
 const visibilities: memory_asset_visibility[] = ['private', 'project', 'team', 'restricted', 'agent', 'task'];
 const permissions: memory_asset_permission[] = ['read', 'use', 'assign', 'share', 'manage'];
 const subjects: memory_asset_subject[] = ['user', 'team', 'role', 'agent', 'task', 'framework'];
@@ -248,8 +250,6 @@ const parse_asset = (metadata: Record<string, unknown>, node_id: string, recorde
     created_at: Number(metadata.asset_created_at ?? recorded_at), updated_at: recorded_at,
 });
 
-// Every field that changes what is injected or who may read it. The version and bindings are
-// signed beside it; ids, timestamps, and the signature are bookkeeping.
 const asset_fields = (asset: memory_asset_body) => ({
     type: asset.type, name: asset.name, description: asset.description, owner_id: asset.owner_id, content_ref: asset.content_ref,
     source_ref: asset.source_ref, visibility: asset.visibility, team_ids: asset.team_ids, acl: asset.acl, labels: asset.labels,
@@ -271,8 +271,6 @@ const trust_asset = (stored: stored_asset, verifier: approval_verifier): memory_
 const skill_asset_prefix = 'asset:skill:';
 const skill_asset_id = (skill_id: string): string => `${skill_asset_prefix}${skill_id}`;
 
-// The asset view of a skill, derived from the skill itself, so the skill's signature is its only
-// approval and no stored asset can stand in for it.
 const skill_asset = (skill: project_skill): memory_asset => {
     const asset_id = skill_asset_id(skill.skill_id);
     const body: memory_asset_body = {
@@ -334,8 +332,6 @@ const last_approved_asset = async (manager: project_memory, project_id: string, 
 
 type asset_version = Omit<memory_asset_body, 'node_id' | 'updated_at'>;
 
-// The next version of an asset from its input and its prior version, whose values fill in what the
-// input leaves out. The status is decided by the caller.
 const next_asset_version = async (
     manager: project_memory, project_id: string, input: asset_approval_input, access: memory_asset_access | undefined, at: number,
 ): Promise<{ prior: memory_asset | null; next: asset_version }> => {
@@ -392,15 +388,12 @@ const write_asset = async (manager: project_memory, asset: asset_version, status
     return written;
 };
 
-// An unsigned write. It cannot approve or bind for direct injection, and a write to an approved
-// asset that names no status stores a candidate, since its signature no longer covers it.
 export async function register_memory_asset(manager: project_memory, project_id: string, input: memory_asset_input, access?: memory_asset_access): Promise<memory_asset> {
     if ((input.status as memory_asset_status | undefined) === 'approved') throw new Error('only an operator approval can approve an asset');
     if (input.bindings?.some((binding) => binding.injection_mode === 'direct')) throw new Error('direct bindings need operator approval');
     const at = input.at ?? Date.now();
     const { prior, next } = await next_asset_version(manager, project_id, input, access, at);
-    const status = required_enum(input.status ?? (prior?.status === 'approved' ? 'candidate' : prior?.status ?? 'draft'), asset_statuses, 'asset status');
-    if (status === 'approved') throw new Error('only an operator approval can approve an asset');
+    const status = required_enum(input.status ?? (prior?.status === 'approved' ? 'candidate' : prior?.status ?? 'draft'), unsigned_statuses, 'asset status');
     if (prior && !transitions[prior.status].has(status)) throw new Error(`invalid asset status transition: ${prior.status} -> ${status}`);
     return write_asset(manager, next, status, null, at);
 }
@@ -425,10 +418,6 @@ export const govern_memory_asset = async (
 
 const review_content = (asset: memory_asset_body): review_rows => [...Object.entries(asset_fields(asset)), ['bindings', asset.bindings]];
 
-/**
- * Plans the signed next version of an asset. Reading and planning run outside the write queue; the
- * commit re-reads the asset in its turn and refuses when anything wrote a version since the plan.
- */
 export const plan_asset_change = async (
     manager: project_memory, project_id: string, change: asset_approval_change, at = Date.now(),
 ): Promise<approval_plan<approved_memory_asset>> => {

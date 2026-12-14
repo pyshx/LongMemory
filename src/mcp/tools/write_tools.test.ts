@@ -266,7 +266,6 @@ test('manage_asset cannot approve an asset or bind one for direct injection, and
     await assert.rejects(manage({ action: 'govern', project_id: 'release', asset_id: created.asset.asset_id, status: 'approved' }), /only the operator can approve/);
     await assert.rejects(manage({ action: 'govern', project_id: 'release', asset_id: created.asset.asset_id, bindings: direct }), /direct bindings need operator approval/);
 
-    // The operator approves a wiki through a manager that trusts a software key over the same store.
     const operator = software_key();
     const agent_view = await runtime.project('release');
     const operator_view = new project_memory({ memory: agent_view.memory, tenant_id: 'default', project_id: 'release', name: 'release', verifier: operator.verifier });

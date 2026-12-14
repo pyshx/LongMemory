@@ -29,10 +29,9 @@ import { collect_project_contradictions, recall_project_memory, type project_rec
 import { project_state, type project_event, type project_source_link } from './project_state.js';
 import { get_project_tasks, type project_task } from './project_tasks.js';
 import {
-    archive_project_skill, create_project_skill, get_project_skill, list_project_skills, match_project_skills, match_skills, plan_skill_change,
-    type active_project_skill, type project_skill, type project_skill_input, type project_skill_match, type project_skill_status, type skill_approval_change,
+    active_skill_status, archive_project_skill, create_project_skill, every_skill_status, get_project_skill, list_project_skills, match_project_skills,
+    match_skills, plan_skill_change, type active_project_skill, type project_skill, type project_skill_input, type project_skill_match, type project_skill_status, type skill_approval_change,
 } from './project_skills.js';
-import { active_skill_status, every_skill_status } from './project_skills.js';
 import {
     code_callers, code_callees, code_impact, code_symbols_from_nodes, search_code_symbols,
     type project_code_impact, type project_code_relation, type project_code_symbol,
@@ -61,8 +60,7 @@ export type project_memory_config = project_config & {
     memory?: long_memory;
     connector_registry?: ConnectorRegistry;
     readonly?: boolean;
-    // Set only by code. No flag, variable, or file reaches it, so production reads trust only the
-    // root-owned key; tests pass a verifier for a software key.
+    /** Set only by tests; approval_seams.test.ts holds that production code never passes one. */
     verifier?: approval_verifier;
 };
 
@@ -361,8 +359,6 @@ export class project_memory {
         return get_project_tasks(this.memory, state);
     }
 
-    // The skill's event takes its text from the input alone, so it starts embedding before the write
-    // waits for its turn.
     createSkill(project_id: string, input: project_skill_input): Promise<project_skill> {
         this.state(project_id);
         return this.serialized(() => create_project_skill(this, project_id, input), () => [skill_event_text(input.name, input.description, input.instructions)]);
@@ -373,7 +369,6 @@ export class project_memory {
         return get_project_skill(this, project_id, skill_id);
     }
 
-    // A boolean is the include_archived flag of earlier releases: true lists every status, false active only.
     listSkills(project_id: string, statuses: ReadonlySet<project_skill_status> | boolean = false): Promise<project_skill[]> {
         this.state(project_id);
         const wanted = statuses === true ? every_skill_status : statuses === false ? active_skill_status : statuses;
@@ -385,10 +380,12 @@ export class project_memory {
         return match_project_skills(this, project_id, query, agent_id, limit);
     }
 
-    // The one write that approves. It plans the next version outside the write queue, asks the
-    // operator to sign it, which can take minutes, and then writes it in its turn only when nothing
-    // wrote that object meanwhile and the signature verifies. A change already approved as planned
-    // asks for nothing and writes nothing.
+    /**
+     * The one write that approves. It plans the next version outside the write queue, asks the
+     * operator to sign it, which can take minutes, and then writes it in its turn only when nothing
+     * wrote that object meanwhile and the signature verifies. A change already approved as planned
+     * asks for nothing and writes nothing.
+     */
     approveChange(project_id: string, change: skill_approval_change, sign: operator_signer): Promise<Extract<approval_outcome, { kind: 'skill' }>>;
     approveChange(project_id: string, change: asset_approval_change, sign: operator_signer): Promise<Extract<approval_outcome, { kind: 'asset' }>>;
     approveChange(project_id: string, change: approval_change, sign: operator_signer): Promise<approval_outcome>;

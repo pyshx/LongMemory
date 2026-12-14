@@ -21,7 +21,6 @@ import { canonical_payload, type approval_request, type operator_signer } from '
 import { key_problem_text, read_installed_key } from '../../core/security/approval_key.js';
 import { at_operator_terminal, terminal_safe } from './operator_terminal.js';
 
-// Fixed beside the installed package: no flag or variable can point the CLI at another helper.
 const approval_helper_path = fileURLToPath(new URL('../../../tools/approval-helper/build/longmemory-approval', import.meta.url));
 
 export const install_key_hint = 'install it with: longmemory approval pubkey | sudo longmemory approval install-key';
@@ -75,9 +74,7 @@ const ask = async (question: string): Promise<string> => {
     }).finally(() => prompt.close());
 };
 
-// The only signer production code passes to approveChange. It refuses before anything is read
-// unless the operator sits at a terminal and a root-owned approval key is installed; the core
-// then verifies the signature it returns against that key before it writes.
+/** The only signer production code passes to approveChange; approval_seams.test.ts holds that. */
 export const open_operator = (action: string): operator_signer => {
     if (!at_operator_terminal()) throw new Error(`${action} needs an interactive terminal`);
     const key = read_installed_key();

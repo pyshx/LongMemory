@@ -17,7 +17,6 @@ import Foundation
 import LocalAuthentication
 import Security
 
-// Exit codes the CLI maps to its messages.
 enum Outcome: Int32 { case ok = 0, failed = 1, cancelled = 2, no_key = 3 }
 
 func stop(_ outcome: Outcome, _ message: String) -> Never {
@@ -66,7 +65,6 @@ func create_key(_ path: String) -> SecureEnclave.P256.Signing.PrivateKey {
     return key
 }
 
-// Keeps the prompt to printable text, so an id cannot reorder or hide the words around it.
 func printable(_ text: String, limit: Int) -> String {
     let kept = text.unicodeScalars.map { scalar -> Character in
         switch scalar.properties.generalCategory {
@@ -78,7 +76,6 @@ func printable(_ text: String, limit: Int) -> String {
     return clean.count > limit ? String(clean.prefix(limit)) + "..." : clean
 }
 
-// The Touch ID prompt is built here from the payload being signed, never from caller text.
 func reason(for payload: Data) -> String {
     guard payload.count <= 1 << 20,
           let object = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],

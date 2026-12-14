@@ -28,8 +28,6 @@ export type wiki_options = {
     env?: NodeJS.ProcessEnv;
 };
 
-// The wiki asset a set of conversations converts to, and the version it replaces. The caller
-// decides how it is written: plainly, or through the operator approval.
 export type wiki_plan = { input: asset_approval_input; prior: memory_asset | null; sessions: number; turns: number; revision: string };
 
 const clean_heading = (value: string) => value.replace(/[\r\n#]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Untitled conversation';

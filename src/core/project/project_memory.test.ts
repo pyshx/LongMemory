@@ -319,7 +319,6 @@ test('a write that calls another write of the same manager runs it inline, and a
     const manager = new project_memory({ memory, ...config });
     await manager.createProject(config);
 
-    // importSession writes the session, then registers its asset, which writes an asset event.
     const imports = hold_next_import(memory);
     const [session] = await Promise.all([
         manager.importSession('release', { session_id: 'run-1', agent_id: 'builder', provider: 'codex', messages: [{ role: 'user', content: 'Tag the build.', at: 1_000 }] }),
@@ -754,7 +753,6 @@ const release_skill = { name: 'Release checklist', description: 'Steps before a 
 const release_wiki = { type: 'llm_wiki' as const, name: 'Release wiki', description: 'Pages about releases.', owner_id: 'project', source_type: 'docs', content_ref: 'longmemory://release/wiki' };
 
 test('a save overlapping a skill write and an asset write does not wait for their embeddings', async () => {
-    // The texts the skill event, the asset event and the decision embed.
     const embedder = gated_embedder([
         'Release checklist\n\nSteps before a release.\n\n1. Tag the build.',
         'llm_wiki: Release wiki\n\nPages about releases.',
@@ -844,7 +842,6 @@ test('after skill and asset writes, failed embeddings included, every read of th
     const wiki = await manager.registerAsset('release', release_wiki);
     await manager.approveChange('release', { kind: 'asset', op: 'govern', asset_id: wiki.asset_id, patch: { description: 'Approved pages about releases.' } }, operator.signer);
 
-    // A skill that fails to embed and an asset that fails to embed store nothing.
     failing = 'Rollback\n\nUndo a release.\n\n1. Revert the tag.';
     await assert.rejects(
         manager.createSkill('release', { skill_id: 'skill:rollback', name: 'Rollback', description: 'Undo a release.', instructions: ['Revert the tag.'], triggers: ['rollback'] }),

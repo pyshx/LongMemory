@@ -19,8 +19,6 @@ import type { cli_command } from '../../context/cli_context.js';
 import { command_flags } from '../../context/cli_context.js';
 import { install_key_hint, run_helper } from '../../context/operator_approval.js';
 
-// The PEM goes to stdout for install-key to read; the fingerprint goes to the terminal on stderr,
-// so the operator can retype it to install-key.
 export const approval_pubkey_command: cli_command = async (context) => {
     command_flags(context, []);
     if (process.geteuid?.() === 0) throw new Error('run approval pubkey as yourself, not as root: the key belongs to your user');

@@ -38,7 +38,6 @@ const read_stdin = (): string => {
     return Buffer.concat(chunks).toString('utf8');
 };
 
-// Asks on the controlling terminal, since stdin carries the key.
 const ask_terminal = (question: string): string => {
     const fd = openSync('/dev/tty', 'r+');
     try {

@@ -1,0 +1,32 @@
+{
+  "steps": [
+    {
+      "name": "connectors sync media skips audio without --allow-remote-transcription, even with an OpenAI key set",
+      "exec": [
+        "sh",
+        "-c",
+        "mkdir -p \"$1/media\" && printf 'ID3 fake audio' > \"$1/media/clip.mp3\" && node \"$0\" connectors add media --set root=\"$1/media\" --cwd \"$1\" --json >/dev/null && OPENAI_API_KEY=sk-fakeLaneOnly0000 node \"$0\" connectors sync media --cwd \"$1\" --db \"$1/media.db\" --project media --json",
+        "${CLI}",
+        "${LANE}"
+      ],
+      "expect": {
+        "ok": true,
+        "contains": ["--allow-remote-transcription", "\"discovered\":0"]
+      }
+    },
+    {
+      "name": "control: with --allow-remote-transcription the sync tries the provider, which the sandbox refuses",
+      "exec": [
+        "sh",
+        "-c",
+        "OPENAI_API_KEY=sk-fakeLaneOnly0000 node \"$0\" connectors sync media --allow-remote-transcription --cwd \"$1\" --db \"$1/media.db\" --project media --json",
+        "${CLI}",
+        "${LANE}"
+      ],
+      "expect": {
+        "error": true,
+        "contains": ["fetch failed"]
+      }
+    }
+  ]
+}

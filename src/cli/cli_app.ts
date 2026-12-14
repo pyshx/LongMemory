@@ -114,7 +114,7 @@ const help = {
         'code <search|callers|callees|impact>',
         'session <import|list|discover|wiki>',
         'asset <register|govern|list|loadout>',
-        'connectors <list|add|sync|status>', 'agent <preflight|context|after-run|remember-failure|manifest>',
+        'connectors <list|add|sync [--allow-remote-transcription]|status>', 'agent <preflight|context|after-run|remember-failure|manifest>',
         'auth init --user <id> [--name <name>] [--adopt-default] [--write-token <path>]',
         'auth <login|status|logout> [--server <url>] [--token-file <path>] [--stdin] [--space <space>]',
         'users <create|list|disable>', 'teams <create|list|add|remove|disable>',

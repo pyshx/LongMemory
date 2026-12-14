@@ -13,8 +13,9 @@
  */
 
 
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, normalize, resolve } from 'node:path';
+import { ensure_private_dir, ensure_private_file } from '../../core/security/private_files.js';
 import { detect_cwd_project } from './cwd_project.js';
 
 export type cli_value = string | boolean | string[];
@@ -26,7 +27,7 @@ export type local_cli_config = {
 
 export const output_flags = ['json', 'jsonl', 'pretty', 'compact', 'no-color', 'silent'] as const;
 
-const bool_flags = new Set([...output_flags, 'interactive', 'dry-run', 'help', 'version', 'debug', 'mcp-http', 'read-only', 'all', 'proposed', 'stdin', 'force', 'adopt-default', 'remote', 'allow-remote-embeddings']);
+const bool_flags = new Set([...output_flags, 'interactive', 'dry-run', 'help', 'version', 'debug', 'mcp-http', 'read-only', 'all', 'proposed', 'stdin', 'force', 'adopt-default', 'remote', 'allow-remote-embeddings', 'allow-remote-transcription']);
 const global_flags = new Set(['db', 'project', 'user', 'control-db', ...output_flags, 'interactive', 'dry-run', 'token-budget', 'cwd', 'help', 'version', 'debug', 'allow-remote-embeddings']);
 
 export function parse_argv(argv: string[]): parsed_cli {
@@ -39,6 +40,13 @@ export function parse_argv(argv: string[]): parsed_cli {
         const split = item.indexOf('=');
         const key = item.slice(2, split < 0 ? undefined : split);
         if (!key) throw new Error('flag names cannot be empty');
+        if (split >= 0 && bool_flags.has(key)) {
+            const text = item.slice(split + 1);
+            if (text === 'false' || text === '0') { flags.delete(key); continue; }
+            if (text !== 'true' && text !== '1') throw new Error(`--${key} takes true, false, 1 or 0`);
+            flags.set(key, true);
+            continue;
+        }
         if (split < 0 && !bool_flags.has(key) && (!argv[index + 1] || argv[index + 1].startsWith('--'))) throw new Error(`--${key} requires a value`);
         const value: string | boolean = split >= 0 ? item.slice(split + 1)
             : bool_flags.has(key) ? true : argv[++index];
@@ -69,7 +77,9 @@ export function load_local_config(root: string): local_cli_config {
 
 export function save_local_config(root: string, config: local_cli_config): string {
     const path = resolve(root, '.longmemory', 'config.json');
-    mkdirSync(dirname(path), { recursive: true });
+    ensure_private_dir(dirname(path));
+    chmodSync(dirname(path), 0o700);
+    ensure_private_file(path);
     writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
     return path;
 }

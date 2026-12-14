@@ -13,8 +13,9 @@
  */
 
 
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { ensure_private_dir } from '../security/private_files.js';
 import Database from 'better-sqlite3';
 import { create_memory } from '../create_memory.js';
 import { create_hydro_edge } from '../memory/durable_graph.js';
@@ -108,7 +109,7 @@ export async function migrate_legacy(options: legacy_migration_options): Promise
     if (from === to) throw new Error('migration source and destination must differ');
     if (!existsSync(from)) throw new Error(`migration source not found: ${from}`);
     if (existsSync(to) && !options.overwrite) throw new Error(`migration destination already exists: ${to}`);
-    mkdirSync(dirname(to), { recursive: true });
+    ensure_private_dir(dirname(to));
     const read = read_legacy_source(from);
     if (read.format === 'hydrograph') return copy_hydrograph(from, to, started_at);
     const clean = clean_legacy_data(read);

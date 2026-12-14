@@ -159,7 +159,7 @@ export class mcp_runtime {
                 writable: config.read_only !== true,
             };
             spaces = [space];
-            const embeddings = create_embedding_environment(config.env ?? process.env, {}, { allow_remote: config.allow_remote_embeddings });
+            const embeddings = config.memory ? null : create_embedding_environment(config.env ?? process.env, {}, { allow_remote: config.allow_remote_embeddings });
             legacy_memory = config.memory ?? create_memory({
                 store: config.db_path ? 'sqlite' : 'memory',
                 db_path: config.db_path,

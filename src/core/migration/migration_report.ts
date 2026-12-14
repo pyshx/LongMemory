@@ -13,8 +13,9 @@
  */
 
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { ensure_private_dir, ensure_private_file } from '../security/private_files.js';
 import type { legacy_duplicate } from './legacy_cleaner.js';
 import type { legacy_read_issue, legacy_source_format } from './legacy_reader.js';
 
@@ -46,7 +47,8 @@ export type migration_report = {
 
 export function write_migration_report(report: migration_report, path: string): string {
     const output = resolve(path);
-    mkdirSync(dirname(output), { recursive: true });
+    ensure_private_dir(dirname(output));
+    ensure_private_file(output);
     writeFileSync(output, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
     return output;
 }

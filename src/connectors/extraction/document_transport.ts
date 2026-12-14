@@ -21,7 +21,10 @@ import { connector_transport, connector_transport_error, type connector_transpor
 import type { source_context, source_document, source_item, source_page, source_query } from '../transports/types.js';
 import { detect_content_type, extract_content } from './content_extractor.js';
 
+export const remote_transcription = Symbol('remote_transcription');
+
 export type document_transport_options = connector_transport_options & {
+    [remote_transcription]?: true | (() => void);
     root: string;
     include?: 'all' | 'pdf' | 'documents' | 'media';
     max_file_bytes?: number;
@@ -67,6 +70,8 @@ export class document_transport extends connector_transport {
                 const stat = await lstat(full);
                 const type = detect_content_type(entry.name);
                 if (!supported.has(type) || stat.size > this.max_file_bytes || !this.matches(type)) continue;
+                const transcription = this.options[remote_transcription];
+                if ((type === 'audio' || type === 'video') && transcription !== true) { transcription?.(); continue; }
                 if (query.search && !path.toLowerCase().includes(query.search.toLowerCase())) continue;
                 items.push({ id: path, source: this.id, kind: 'file', name: entry.name, uri: pathToFileURL(full).href, path, mime_type: type, size: stat.size, created_at: stat.birthtime.toISOString(), updated_at: stat.mtime.toISOString(), etag: `${stat.size}:${stat.mtimeMs}`, metadata: { content_type: type } });
             }

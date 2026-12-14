@@ -10,9 +10,11 @@
     (literal "/dev/stdout")
     (literal "/dev/stderr")
     (literal "/dev/tty")
-    (literal "/dev/ptmx")
-    (regex #"^/dev/ttys[0-9]+$")
     (regex #"^/dev/fd/"))
+(if (equal? (param "ALLOW_PTY") "1")
+    (allow file-write*
+        (literal "/dev/ptmx")
+        (regex #"^/dev/ttys[0-9]+$")))
 (deny file-read*
     (subpath (string-append (param "HOME_DIR") "/.ssh"))
     (subpath (string-append (param "HOME_DIR") "/.aws"))

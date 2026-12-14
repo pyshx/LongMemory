@@ -1,4 +1,5 @@
 {
+  "allow_pty": true,
   "steps": [
     {
       "name": "create the skill through the CLI",

@@ -4,11 +4,12 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir, userInfo } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const USAGE = 'usage: node tools/lm-drive.mjs <scenario.json> [--out <transcript>] [--lane <empty dir>] [--root <repo with dist/>]';
 const TOOL_DIR = dirname(fileURLToPath(import.meta.url));
 const PROFILE = join(TOOL_DIR, 'lm-sandbox.sb');
+const ENVELOPE = join(TOOL_DIR, '..', 'dist', 'core', 'security', 'envelope.js');
 const MCP_TIMEOUT_MS = 30_000;
 
 function parse_args(argv) {
@@ -58,10 +59,15 @@ function step_kind(step, label) {
     return kind;
 }
 
+const SCENARIO_KEYS = new Set(['steps', 'allow_pty']);
+
 function load_scenario(path, vars) {
     const raw = JSON.parse(readFileSync(path, 'utf8'));
+    const unknown_top = Object.keys(raw).filter((key) => !SCENARIO_KEYS.has(key));
+    if (unknown_top.length > 0) throw new Error(`scenario has unknown keys: ${unknown_top.join(', ')}`);
+    if (raw.allow_pty !== undefined && typeof raw.allow_pty !== 'boolean') throw new Error('scenario "allow_pty" must be a boolean');
     if (!Array.isArray(raw.steps) || raw.steps.length === 0) throw new Error('scenario needs a non-empty "steps" array');
-    return raw.steps.map((step, index) => {
+    const steps = raw.steps.map((step, index) => {
         const resolved = substitute(step, vars);
         const name = resolved.name ?? `step-${index + 1}`;
         const unknown_step = Object.keys(resolved).filter((key) => !STEP_KEYS.has(key));
@@ -72,6 +78,7 @@ function load_scenario(path, vars) {
         if (expect.ok === true && expect.error === true) throw new Error(`step "${name}" expects both ok and error`);
         return { ...resolved, name, kind: step_kind(resolved, name) };
     });
+    return { steps, allow_pty: raw.allow_pty === true };
 }
 
 function sandboxed(lane, command) {
@@ -79,6 +86,7 @@ function sandboxed(lane, command) {
         'sandbox-exec', '-f', PROFILE,
         '-D', `LANE_DIR=${lane.dir}`,
         '-D', `HOME_DIR=${lane.real_home}`,
+        ...(lane.allow_pty ? ['-D', 'ALLOW_PTY=1'] : []),
         ...command,
     ];
 }
@@ -200,10 +208,14 @@ function parse_json(text) {
     }
 }
 
+let parse_enveloped_json;
+
 function parse_reply_json(text) {
-    const open = text.indexOf('<longmemory-data>\n');
-    const close = text.lastIndexOf('\n</longmemory-data>');
-    return parse_json(open >= 0 && close > open ? text.slice(open + '<longmemory-data>\n'.length, close) : text);
+    try {
+        return parse_enveloped_json(text);
+    } catch {
+        return undefined;
+    }
 }
 
 function reply_json(outcome) {
@@ -316,10 +328,13 @@ async function main() {
         return 2;
     }
     const cli = join(opts.root, 'dist', 'cli', 'index.js');
-    if (!existsSync(cli)) {
-        console.error(`${cli} not found; run pnpm build in ${opts.root}`);
-        return 2;
+    for (const built of [cli, ENVELOPE]) {
+        if (!existsSync(built)) {
+            console.error(`${built} not found; run pnpm build`);
+            return 2;
+        }
     }
+    ({ parse_enveloped_json } = await import(pathToFileURL(ENVELOPE).href));
     let lane;
     let steps;
     let vars;
@@ -331,13 +346,15 @@ async function main() {
         mkdirSync(tmp);
         lane = { dir, db: join(dir, 'lane.db'), tmp, home, real_home: realpathSync(userInfo().homedir) };
         vars = { LANE: lane.dir, DB: lane.db, HOME: lane.home, REAL_HOME: lane.real_home, CLI: cli };
-        steps = load_scenario(opts.scenario, vars);
+        const scenario = load_scenario(opts.scenario, vars);
+        steps = scenario.steps;
+        lane.allow_pty = scenario.allow_pty;
     } catch (error) {
         console.error(error.message);
         return 2;
     }
     const out = opts.out ?? join(lane.dir, 'transcript.txt');
-    const lines = [`scenario ${opts.scenario}`, `root ${opts.root}`, `lane ${lane.dir}`, `home ${lane.home}`, `db ${lane.db}`];
+    const lines = [`scenario ${opts.scenario}`, `root ${opts.root}`, `lane ${lane.dir}`, `home ${lane.home}`, `db ${lane.db}`, `pty ${lane.allow_pty ? 'allowed' : 'denied'}`];
     const log = (line) => lines.push(line);
     const session = { cli, mcp: undefined };
     const started = Date.now();

@@ -121,3 +121,26 @@ for (const [label, step, message] of [
         assert.match(run.stderr, message);
     });
 }
+
+const open_pty = ['sh', '-c', 'echo | script -q /dev/null echo pty-opened'];
+
+test('a scenario cannot open a pseudo-terminal unless it sets allow_pty', () => {
+    const denied = drive(write_scenario([
+        { name: 'open a pty', exec: open_pty, expect: { error: true, contains: ['openpty: Operation not permitted'], not_contains: ['pty-opened'] } },
+    ]));
+    assert.equal(denied.status, 0, denied.stdout + denied.stderr);
+    assert.match(denied.transcript, /^pty denied$/m);
+    const path = join(scratch('lm-drive-scenario-'), 'scenario.json');
+    writeFileSync(path, JSON.stringify({ allow_pty: true, steps: [{ name: 'open a pty', exec: open_pty, expect: { contains: ['pty-opened'] } }] }));
+    const allowed = drive(path);
+    assert.equal(allowed.status, 0, allowed.stdout + allowed.stderr);
+    assert.match(allowed.transcript, /^pty allowed$/m);
+});
+
+test('a scenario with an unknown top-level key or a non-boolean allow_pty is refused', () => {
+    for (const scenario of [{ steps: [{ exec: ['true'] }], allowpty: true }, { steps: [{ exec: ['true'] }], allow_pty: 'yes' }]) {
+        const path = join(scratch('lm-drive-scenario-'), 'scenario.json');
+        writeFileSync(path, JSON.stringify(scenario));
+        assert.equal(drive(path).status, 2);
+    }
+});

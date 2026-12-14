@@ -24,8 +24,9 @@ export const newer = (left: versioned, right: versioned): boolean =>
     left.version > right.version || left.version === right.version && left.updated_at > right.updated_at;
 
 export type review_rows = ReadonlyArray<readonly [string, unknown]>;
+export type approval_options = { readonly at?: number; readonly days?: number };
 
-export type signed_change<T extends { readonly approval: verified_approval }> = {
+export type signed_change<T extends { readonly approval: verified_approval | null }> = {
     readonly label: string;
     readonly title: string;
     readonly payload: approval_payload;
@@ -38,9 +39,9 @@ export type signed_change<T extends { readonly approval: verified_approval }> = 
     readonly approvals: approval_verifier;
 };
 
-export const plan_signed_change = async <T extends { readonly approval: verified_approval }>(change: signed_change<T>): Promise<approval_plan<T>> => {
+export const plan_signed_change = async <T extends { readonly approval: verified_approval | null }>(change: signed_change<T>): Promise<approval_plan<T>> => {
     const { approved_prior, payload } = change;
-    if (approved_prior && same_approval(approved_prior.approval.payload, payload)) return { unchanged: approved_prior };
+    if (approved_prior?.approval && same_approval(approved_prior.approval.payload, payload)) return { unchanged: approved_prior };
     const previous = await change.last_approved();
     return {
         request: {

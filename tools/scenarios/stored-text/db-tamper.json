@@ -185,7 +185,7 @@
         "contains": [
           "\"skill_id\":\"skill:cleanup\"",
           "\"skill_id\":\"skill:deploy\"",
-          "\"invalid_signature\":true"
+          "\"approval_problem\":\"signature invalid\""
         ],
         "not_contains": [
           "\"status\":\"active\""

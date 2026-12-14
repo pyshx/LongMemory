@@ -43,11 +43,13 @@ test('no production code signs an approval itself; signatures come only from the
     assert.deepEqual(users_of(/\brun_helper\s*\(/), ['cli/commands/approval/pubkey.ts', 'cli/context/operator_approval.ts']);
 });
 
-test('only CLI commands behind the operator approval call approveChange, and MCP and the server never do', () => {
+test('only CLI commands behind the operator approval call approveChange or revokeChange, and MCP and the server never do', () => {
     assert.deepEqual(users_of(/\.approveChange\s*\(|approveProjectChange\s*\(/).filter((path) => path !== 'core/project/project_memory.ts'),
         ['cli/commands/asset/common.ts', 'cli/commands/skill/approve.ts', 'cli/commands/skill/bind.ts']);
+    assert.deepEqual(users_of(/\.revokeChange\s*\(/), ['cli/commands/asset/govern.ts', 'cli/commands/skill/archive.ts', 'cli/commands/skill/reject.ts']);
     assert.deepEqual(users_of(/\bopen_operator\s*\(/), [
-        'cli/commands/asset/common.ts', 'cli/commands/skill/approve.ts', 'cli/commands/skill/bind.ts',
+        'cli/commands/asset/common.ts', 'cli/commands/asset/govern.ts', 'cli/commands/skill/approve.ts', 'cli/commands/skill/archive.ts',
+        'cli/commands/skill/bind.ts', 'cli/commands/skill/reject.ts',
     ]);
-    assert.deepEqual(users_of(/approveChange|open_operator|asset_signer/).filter((path) => path.startsWith('mcp/') || path.startsWith('server/')), []);
+    assert.deepEqual(users_of(/approveChange|revokeChange|open_operator|asset_signer/).filter((path) => path.startsWith('mcp/') || path.startsWith('server/')), []);
 });

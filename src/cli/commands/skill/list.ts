@@ -24,6 +24,6 @@ export const skill_list_command: cli_command = async (context) => {
         : has(context, 'proposed') ? new Set(['proposed']) : active_skill_status;
     const skills = await with_project(context, (project) => project.listSkills(context.project_id, statuses));
     emit(context, { ok: true, project_id: context.project_id, count: skills.length, skills }, () => skills.length
-        ? skills.map((skill) => `${skill.name} v${skill.version} · ${skill.status === 'proposed' && skill.invalid_signature ? 'proposed (signature invalid)' : skill.status} · ${skill.skill_id}`).join('\n')
+        ? skills.map((skill) => `${skill.name} v${skill.version} · ${skill.status === 'proposed' && skill.approval_problem ? `proposed (${skill.approval_problem === 'expired' ? 'approval expired' : 'signature invalid'})` : skill.status} · ${skill.skill_id}`).join('\n')
         : 'No project skills.');
 };

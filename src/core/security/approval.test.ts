@@ -20,8 +20,8 @@ import { binding_targets, canonical_payload, changed_fields, key_fingerprint, ke
 import { software_key } from './software_key.test.js';
 
 const payload: approval_payload = {
-    v: 1, kind: 'skill', tenant: 'default', partition: 'default', project: 'release', id: 'skill:release', version: 2,
-    content_sha256: 'a'.repeat(64), injection_mode: 'direct', agents: ['agent:builder:direct:true:false:0.9'],
+    v: 2, op: 'approve', kind: 'skill', tenant: 'default', partition: 'default', project: 'release', id: 'skill:release', version: 2,
+    content_sha256: 'a'.repeat(64), injection_mode: 'direct', agents: ['agent:builder:direct:true:false:0.9'], not_after: 1_800_000_000_000,
 };
 
 test('a signature verifies only for the exact payload it signed', () => {
@@ -31,7 +31,7 @@ test('a signature verifies only for the exact payload it signed', () => {
     for (const tampered of [
         { ...payload, version: 3 }, { ...payload, id: 'skill:other' }, { ...payload, project: 'other' }, { ...payload, tenant: 'other' }, { ...payload, partition: 'team:core' },
         { ...payload, content_sha256: 'b'.repeat(64) }, { ...payload, injection_mode: 'summary' as const }, { ...payload, agents: [] },
-        { ...payload, kind: 'asset' as const },
+        { ...payload, kind: 'asset' as const }, { ...payload, op: 'revoke' as const }, { ...payload, not_after: payload.not_after! + 1 }, { ...payload, not_after: null },
     ]) assert.equal(operator.verifier.verify(tampered, signature), null, JSON.stringify(tampered));
     assert.equal(operator.verifier.verify(payload, null), null);
     assert.equal(operator.verifier.verify(payload, { ...signature, der_base64: Buffer.from('garbage').toString('base64') }), null);
@@ -74,9 +74,10 @@ test('a cached verdict is the same verdict', () => {
 });
 
 test('the canonical payload sorts keys, so field order cannot change what is signed', () => {
-    const reordered = { agents: payload.agents, version: 2, id: 'skill:release', v: 1, kind: 'skill', partition: 'default', tenant: 'default', project: 'release', injection_mode: 'direct', content_sha256: 'a'.repeat(64) } as approval_payload;
+    const reordered = { not_after: payload.not_after, op: 'approve', agents: payload.agents, version: 2, id: 'skill:release', v: 2, kind: 'skill', partition: 'default', tenant: 'default', project: 'release', injection_mode: 'direct', content_sha256: 'a'.repeat(64) } as approval_payload;
     assert.equal(canonical_payload(reordered), canonical_payload(payload));
-    assert.ok(same_approval(payload, { ...payload, version: 7 }));
+    assert.ok(same_approval(payload, { ...payload, version: 7, not_after: 1 }));
+    assert.ok(!same_approval(payload, { ...payload, op: 'revoke' }));
     assert.ok(!same_approval(payload, { ...payload, agents: [] }));
 });
 

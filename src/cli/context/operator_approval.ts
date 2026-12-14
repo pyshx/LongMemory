@@ -17,9 +17,11 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
-import { canonical_payload, type approval_request, type operator_signer } from '../../core/security/approval.js';
+import { canonical_payload, max_approval_days, type approval_request, type operator_signer } from '../../core/security/approval.js';
 import { key_problem_text, read_installed_key } from '../../core/security/approval_key.js';
 import { inert_line } from '../../core/security/envelope.js';
+import { cli_error, exit_codes } from '../output/errors.js';
+import { flag, type cli_context } from './cli_context.js';
 import { at_operator_terminal } from './operator_terminal.js';
 
 const approval_helper_path = fileURLToPath(new URL('../../../tools/approval-helper/build/longmemory-approval', import.meta.url));
@@ -54,6 +56,16 @@ const render_value = (value: unknown, indent: string): string[] => {
     return [`${indent}${inert_line(String(value))}`];
 };
 
+export const days_flag = (context: cli_context): number | undefined => {
+    const raw = flag(context, 'days');
+    if (raw === undefined) return undefined;
+    const days = Number(raw);
+    if (!/^\d+$/.test(raw) || days < 1 || days > max_approval_days) {
+        throw new cli_error('validation_error', `--days must be an integer from 1 to ${max_approval_days}`, exit_codes.validation);
+    }
+    return days;
+};
+
 export const review_text = ({ payload, review }: approval_request): string => [
     inert_line(review.title),
     review.previous_version === null
@@ -81,7 +93,7 @@ export const open_operator = (action: string): operator_signer => {
         process.stdout.write(`${review_text(request)}\n\n`);
         const key = read_installed_key();
         if (typeof key === 'string') throw new Error(`${key_problem_text(key)}; ${install_key_hint}`);
-        const typed = await ask(`Type ${inert_line(request.payload.id)} to approve: `);
+        const typed = await ask(`Type ${inert_line(request.payload.id)} to ${request.payload.op}: `);
         if (typed.trim() !== request.payload.id) throw new Error('approval cancelled: the typed id did not match');
         const signature = (await run_helper(['sign', Buffer.from(canonical_payload(request.payload), 'utf8').toString('base64')])).trim();
         return { key_id: key.key_id, der_base64: signature };

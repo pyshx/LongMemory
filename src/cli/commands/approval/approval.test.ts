@@ -52,6 +52,35 @@ test('skill approve and bind refuse without a terminal, before reading the proje
     assert.doesNotMatch((await cli('skill', 'match', 'cleanup the disk')).text, /rm -rf/);
 });
 
+test('--days outside 1 to 90 is refused on every approving command', async (t) => {
+    const { db, cli } = scratch(t);
+    const asset = ['--type', 'llm_wiki', '--name', 'Wiki', '--description', 'Pages', '--source-type', 'docs', '--content-ref', 'longmemory://wiki', '--status', 'approved'];
+    for (const days of ['0', '91', '1.5', 'ten']) {
+        for (const command of [['skill', 'approve', 'skill:cleanup'], ['skill', 'bind', 'skill:cleanup', '--agents', 'codex'], ['asset', 'register', ...asset], ['asset', 'govern', 'asset:wiki', '--status', 'approved']]) {
+            const result = await cli(...command, '--days', days);
+            assert.notEqual(result.code, 0);
+            assert.match(result.text, /--days must be an integer from 1 to 90/, `${command.join(' ')} --days ${days}`);
+        }
+    }
+    assert.equal(existsSync(db), false);
+    assert.match((await cli('skill', 'approve', 'skill:cleanup', '--days', '90')).text, /approve needs an interactive terminal/);
+});
+
+test('skill reject, skill archive, and asset archive sign a revoke, so they refuse without a terminal', async (t) => {
+    const { cli } = scratch(t);
+    assert.equal((await create_skill(cli)).code, 0);
+    for (const [command, refusal] of [
+        [['skill', 'reject', 'skill:cleanup'], /reject needs an interactive terminal/],
+        [['skill', 'archive', 'skill:cleanup'], /archive needs an interactive terminal/],
+        [['asset', 'govern', 'asset:skill:skill:cleanup', '--status', 'archived'], /asset govern --status archived needs an interactive terminal/],
+    ] as const) {
+        const result = await cli(...command);
+        assert.notEqual(result.code, 0);
+        assert.match(result.text, refusal);
+    }
+    assert.match((await cli('skill', 'list', '--proposed')).text, /"status":"proposed"/);
+});
+
 test('asset approval and direct binding refuse without a terminal, and plain writes still work', async (t) => {
     const { cli } = scratch(t);
     const asset = ['--type', 'llm_wiki', '--name', 'Wiki', '--description', 'Pages', '--source-type', 'docs', '--content-ref', 'longmemory://wiki', '--id', 'asset:wiki'];

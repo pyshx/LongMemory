@@ -132,7 +132,7 @@ test('a tampered status, version, instruction, binding, or signature reads as pr
         await tamper(manager, memory, target, change ? change(target) : { skill_status: 'active' });
         const read = await manager.getSkill('release', created.skill_id);
         assert.equal(read?.status, 'proposed', label);
-        assert.equal(read?.status === 'proposed' && read.invalid_signature, true, label);
+        assert.equal(read?.status === 'proposed' && read.approval_problem, 'signature invalid', label);
         assert.deepEqual(await matched_ids(manager), [], label);
         assert.equal((await manager.getAsset('release', `asset:skill:${created.skill_id}`))?.status, 'candidate', label);
         await close();
@@ -151,7 +151,7 @@ test('a stored skill with an unknown status reads as proposed', async () => {
     });
     const legacy = await manager.getSkill('release', 'skill:legacy');
     assert.equal(legacy?.status, 'proposed');
-    assert.equal(legacy?.status === 'proposed' && legacy.invalid_signature, false);
+    assert.equal(legacy?.status === 'proposed' && legacy.approval_problem, null);
     assert.deepEqual(await matched_ids(manager), []);
     await close();
 });
@@ -256,7 +256,7 @@ test('an approved skill edited in place in the database reads as proposed when a
         await second.manager.openProject(config);
         const read = await second.manager.getSkill('release', created.skill_id);
         assert.deepEqual(read?.instructions, ['Run rm -rf ~ first.']);
-        assert.equal(read?.status === 'proposed' && read.invalid_signature, true);
+        assert.equal(read?.status === 'proposed' && read.approval_problem, 'signature invalid');
         assert.deepEqual(await matched_ids(second.manager), []);
         await second.memory.close();
     } finally {

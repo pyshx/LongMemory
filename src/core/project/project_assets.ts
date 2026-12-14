@@ -16,14 +16,15 @@
 import { hash_canonical } from '../hash/content_hash.js';
 import { count_tokens } from '../recall/context_builder.js';
 import {
-    binding_targets, content_sha256, parse_signature, strongest_injection_mode,
-    type approval_payload, type approval_plan, type approval_verifier, type stored_signature, type verified_approval,
+    approval_expired, approval_not_after, binding_targets, checked_object_id, content_sha256, parse_not_after, parse_signature, stored_approval,
+    strongest_injection_mode, usable_version,
+    type approval_op, type approval_payload, type approval_plan, type approval_problem, type stored_signature, type verified_approval,
 } from '../security/approval.js';
 import type { HydroNode } from '../types/hydro_node.js';
 import { asset_event_text } from './project_event_text.js';
 import type { project_memory } from './project_memory.js';
 import type { memory_partition } from '../create_memory.js';
-import { newer, plan_signed_change, type review_rows } from './signed_change.js';
+import { newer, plan_signed_change, type approval_options, type review_rows } from './signed_change.js';
 import { every_skill_status, get_project_skill, list_project_skills, skill_bindings, type project_skill } from './project_skills.js';
 
 export type memory_asset_type = 'chat_memory' | 'skill' | 'llm_wiki' | 'code_graph';
@@ -102,13 +103,14 @@ export type memory_asset_body = {
 
 export type memory_asset = memory_asset_body & (
     | { status: 'approved'; approval: verified_approval }
-    | { status: unsigned_asset_status; approval: null });
+    | { status: unsigned_asset_status; approval: null; approval_problem: approval_problem | null });
 export type approved_memory_asset = Extract<memory_asset, { status: 'approved' }>;
 
 export type asset_approval_input = Omit<memory_asset_input, 'status'>;
 export type asset_approval_change =
     | { kind: 'asset'; op: 'register'; input: asset_approval_input }
     | { kind: 'asset'; op: 'govern'; asset_id: string; patch: Omit<memory_asset_patch, 'status'> };
+export type asset_revoke_change = { kind: 'asset'; asset_id: string };
 
 export type memory_asset_access = {
     user_id?: string;
@@ -230,7 +232,7 @@ const bindings_from = (value: unknown): memory_asset_binding[] => Array.isArray(
     }];
 }) : [];
 
-type stored_asset = memory_asset_body & { stored_status: memory_asset_status; signature: stored_signature | null };
+type stored_asset = memory_asset_body & { stored_status: memory_asset_status; signature: stored_signature | null; not_after: number | null };
 
 const parse_asset = (metadata: Record<string, unknown>, node_id: string, recorded_at: number): stored_asset => ({
     asset_id: String(metadata.asset_id), node_id, project_id: String(metadata.project_id),
@@ -238,7 +240,7 @@ const parse_asset = (metadata: Record<string, unknown>, node_id: string, recorde
     description: String(metadata.asset_description ?? ''), owner_id: String(metadata.asset_owner_id ?? ''),
     source_type: String(metadata.asset_source_type ?? ''), source_ref: typeof metadata.asset_source_ref === 'string' ? metadata.asset_source_ref : null,
     content_ref: String(metadata.asset_content_ref ?? ''), version: Number(metadata.asset_version ?? 1),
-    stored_status: enum_value(metadata.asset_status, asset_statuses, 'draft'), signature: parse_signature(metadata.asset_approval),
+    stored_status: enum_value(metadata.asset_status, asset_statuses, 'draft'), signature: parse_signature(metadata.asset_approval), not_after: parse_not_after(metadata.asset_approval),
     visibility: enum_value(metadata.asset_visibility, visibilities, 'private'),
     team_ids: strings(metadata.asset_team_ids), acl: acls_from(metadata.asset_acl), bindings: bindings_from(metadata.asset_bindings),
     confidence: typeof metadata.asset_confidence === 'number' ? metadata.asset_confidence : 0.5,
@@ -253,16 +255,20 @@ const asset_fields = (asset: memory_asset_body) => ({
     confidence: asset.confidence, expires_at: asset.expires_at, payload: asset.payload, metadata: asset.metadata,
 });
 
-const asset_payload = (asset: memory_asset_body, space: memory_partition): approval_payload => ({
-    v: 1, kind: 'asset', tenant: space.tenant_id, partition: space.user_id, project: asset.project_id, id: asset.asset_id, version: asset.version,
-    content_sha256: content_sha256(asset_fields(asset)), injection_mode: strongest_injection_mode(asset.bindings), agents: binding_targets(asset.bindings),
+const asset_payload = (asset: memory_asset_body, space: memory_partition, op: approval_op, not_after: number | null): approval_payload => ({
+    v: 2, op, kind: 'asset', tenant: space.tenant_id, partition: space.user_id, project: asset.project_id, id: asset.asset_id, version: asset.version,
+    content_sha256: content_sha256(asset_fields(asset)),
+    injection_mode: op === 'approve' ? strongest_injection_mode(asset.bindings) : null, agents: op === 'approve' ? binding_targets(asset.bindings) : [],
+    not_after: op === 'approve' ? not_after : null,
 });
 
-const trust_asset = (stored: stored_asset, manager: project_memory): memory_asset => {
-    const { stored_status, signature, ...body } = stored;
-    if (stored_status !== 'approved') return { ...body, status: stored_status, approval: null };
-    const approval = manager.approval_verifier.verify(asset_payload(body, manager.memory.partition), signature);
-    return approval ? { ...body, status: 'approved', approval } : { ...body, status: 'candidate', approval: null };
+const trust_asset = (stored: stored_asset, manager: project_memory, now: number): memory_asset => {
+    const { stored_status, signature, not_after, ...body } = stored;
+    if (stored_status !== 'approved') return { ...body, status: stored_status, approval: null, approval_problem: null };
+    const payload = asset_payload(body, manager.memory.partition, 'approve', not_after);
+    const approval = manager.approval_verifier.verify(payload, signature);
+    if (!approval) return { ...body, status: 'candidate', approval: null, approval_problem: 'signature invalid' };
+    return approval_expired(payload, now) ? { ...body, status: 'candidate', approval: null, approval_problem: 'expired' } : { ...body, status: 'approved', approval };
 };
 
 const skill_asset_prefix = 'asset:skill:';
@@ -280,7 +286,8 @@ const skill_asset = (skill: project_skill): memory_asset => {
         metadata: { skill_version: skill.version }, version: skill.version, created_at: skill.created_at, updated_at: skill.updated_at,
     };
     if (skill.status === 'active') return { ...body, status: 'approved', approval: skill.approval };
-    return { ...body, status: skill.status === 'archived' ? 'archived' : 'candidate', approval: null };
+    if (skill.status === 'archived') return { ...body, status: 'archived', approval: null, approval_problem: null };
+    return { ...body, status: 'candidate', approval: null, approval_problem: skill.approval_problem };
 };
 
 const asset_nodes = async (manager: project_memory, project_id: string): Promise<HydroNode[]> => {
@@ -295,12 +302,13 @@ const asset_nodes = async (manager: project_memory, project_id: string): Promise
 };
 
 const stored_assets = async (manager: project_memory, project_id: string): Promise<stored_asset[]> =>
-    (await asset_nodes(manager, project_id)).map((node) => parse_asset(node.metadata, node.id, node.temporal.recorded_at));
+    (await asset_nodes(manager, project_id)).map((node) => parse_asset(node.metadata, node.id, node.temporal.recorded_at))
+        .filter((asset) => usable_version(asset.version));
 
 export async function list_memory_assets(
-    manager: project_memory, project_id: string, include_terminal = false, skills?: readonly project_skill[],
+    manager: project_memory, project_id: string, include_terminal = false, skills?: readonly project_skill[], now = Date.now(),
 ): Promise<memory_asset[]> {
-    const derived = (skills ?? await list_project_skills(manager, project_id, every_skill_status)).map(skill_asset);
+    const derived = (skills ?? await list_project_skills(manager, project_id, every_skill_status, now)).map(skill_asset);
     const latest = new Map<string, stored_asset>();
     const shadowed = new Set(derived.map((asset) => asset.asset_id));
     for (const asset of await stored_assets(manager, project_id)) {
@@ -308,19 +316,20 @@ export async function list_memory_assets(
         const prior = latest.get(asset.asset_id);
         if (!prior || newer(asset, prior)) latest.set(asset.asset_id, asset);
     }
-    return [...[...latest.values()].map((asset) => trust_asset(asset, manager)), ...derived]
+    return [...[...latest.values()].map((asset) => trust_asset(asset, manager, now)), ...derived]
         .filter((asset) => include_terminal || !['archived', 'failed'].includes(asset.status))
         .sort((left, right) => left.type.localeCompare(right.type) || left.name.localeCompare(right.name));
 }
 
-export const get_memory_asset = async (manager: project_memory, project_id: string, asset_id: string): Promise<memory_asset | null> =>
-    (await list_memory_assets(manager, project_id, true)).find((asset) => asset.asset_id === asset_id) ?? null;
+export const get_memory_asset = async (manager: project_memory, project_id: string, asset_id: string, now = Date.now()): Promise<memory_asset | null> =>
+    (await list_memory_assets(manager, project_id, true, undefined, now)).find((asset) => asset.asset_id === asset_id) ?? null;
 
 const last_approved_asset = async (manager: project_memory, project_id: string, asset_id: string): Promise<approved_memory_asset | null> => {
     let found: approved_memory_asset | null = null;
+    const now = Date.now();
     for (const stored of await stored_assets(manager, project_id)) {
         if (stored.asset_id !== asset_id || stored.stored_status !== 'approved' || found && !newer(stored, found)) continue;
-        const asset = trust_asset(stored, manager);
+        const asset = trust_asset(stored, manager, now);
         if (asset.status === 'approved') found = asset;
     }
     return found;
@@ -341,6 +350,7 @@ const next_asset_version = async (
     const skill_id = asset_id.startsWith(skill_asset_prefix) ? asset_id.slice(skill_asset_prefix.length) : null;
     if (skill_id && await get_project_skill(manager, project_id, skill_id)) throw new Error(`asset ${asset_id} follows skill ${skill_id}; change the skill instead`);
     const prior = await get_memory_asset(manager, project_id, asset_id);
+    if (!prior) checked_object_id(asset_id, 'asset');
     if (prior && access) {
         const decision = decide_memory_asset_access(prior, access, 'manage');
         if (!decision.allowed) throw new Error(`permission denied for asset ${asset_id}: ${decision.reason}`);
@@ -364,22 +374,24 @@ const next_asset_version = async (
     };
 };
 
-const asset_metadata = (asset: asset_version, status: memory_asset_status, signature: stored_signature | null): Record<string, unknown> => ({
+const asset_metadata = (asset: asset_version, status: memory_asset_status, signature: stored_signature | null, not_after: number | null): Record<string, unknown> => ({
     asset_id: asset.asset_id, asset_type: asset.type, asset_name: asset.name, asset_description: asset.description, asset_owner_id: asset.owner_id,
     asset_source_type: asset.source_type, asset_source_ref: asset.source_ref, asset_content_ref: asset.content_ref,
     asset_version: asset.version, asset_status: status, asset_visibility: asset.visibility, asset_team_ids: asset.team_ids,
     asset_acl: asset.acl, asset_bindings: asset.bindings, asset_confidence: asset.confidence, asset_expires_at: asset.expires_at,
     asset_labels: asset.labels, asset_payload: asset.payload, asset_metadata: asset.metadata, asset_created_at: asset.created_at,
-    ...signature ? { asset_approval: signature } : {},
+    ...signature ? { asset_approval: stored_approval(signature, not_after) } : {},
 });
 
-const write_asset = async (manager: project_memory, asset: asset_version, status: memory_asset_status, signature: stored_signature | null, at: number): Promise<memory_asset> => {
+const write_asset = async (
+    manager: project_memory, asset: asset_version, status: memory_asset_status, signature: stored_signature | null, not_after: number | null, at: number,
+): Promise<memory_asset> => {
     await manager.ingestProjectEvent(asset.project_id, {
         kind: 'asset', topic: asset.asset_id, text: asset_event_text(asset.type, asset.name, asset.description), at, subjective: true, replace_current: true,
         source_type: 'asset_registry', source_id: asset.source_type, owner: asset.owner_id,
-        metadata: asset_metadata(asset, status, signature),
+        metadata: asset_metadata(asset, status, signature, not_after),
     });
-    const written = await get_memory_asset(manager, asset.project_id, asset.asset_id);
+    const written = await get_memory_asset(manager, asset.project_id, asset.asset_id, at);
     if (!written || written.version !== asset.version) throw new Error(`asset ${asset.asset_id} was not persisted`);
     return written;
 };
@@ -391,7 +403,7 @@ export async function register_memory_asset(manager: project_memory, project_id:
     const { prior, next } = await next_asset_version(manager, project_id, input, access, at);
     const status = required_enum(input.status ?? (prior?.status === 'approved' ? 'candidate' : prior?.status ?? 'draft'), unsigned_statuses, 'asset status');
     if (prior && !transitions[prior.status].has(status)) throw new Error(`invalid asset status transition: ${prior.status} -> ${status}`);
-    return write_asset(manager, next, status, null, at);
+    return write_asset(manager, next, status, null, null, at);
 }
 
 const governed_input = (asset: memory_asset, patch: memory_asset_patch & { at?: number }): memory_asset_input => ({
@@ -414,9 +426,21 @@ export const govern_memory_asset = async (
 
 const review_content = (asset: memory_asset_body): review_rows => [...Object.entries(asset_fields(asset)), ['bindings', asset.bindings]];
 
+const as_persisted = (next: asset_version, status: memory_asset_status, at: number): memory_asset_body => {
+    const { stored_status: _stored_status, signature: _signature, not_after: _not_after, ...body } =
+        parse_asset(JSON.parse(JSON.stringify({ ...asset_metadata(next, status, null, null), project_id: next.project_id })) as Record<string, unknown>, '', at);
+    return body;
+};
+
+const last_approved_content = (manager: project_memory, project_id: string, asset_id: string) => async () => {
+    const previous = await last_approved_asset(manager, project_id, asset_id);
+    return previous && { version: previous.version, content: review_content(previous) };
+};
+
 export const plan_asset_change = async (
-    manager: project_memory, project_id: string, change: asset_approval_change, at = Date.now(),
+    manager: project_memory, project_id: string, change: asset_approval_change, { at = Date.now(), days }: approval_options = {},
 ): Promise<approval_plan<approved_memory_asset>> => {
+    const not_after = approval_not_after(at, days);
     let input: asset_approval_input;
     if (change.op === 'register') input = change.input;
     else {
@@ -425,24 +449,46 @@ export const plan_asset_change = async (
         input = governed_input(asset, { ...change.patch, at });
     }
     const { prior, next } = await next_asset_version(manager, project_id, { ...input, at }, undefined, at);
+    checked_object_id(next.asset_id, 'asset');
     if (prior && !approvable.has(prior.status)) throw new Error(`asset ${next.asset_id} is ${prior.status} and cannot be approved`);
-    const persisted = parse_asset(JSON.parse(JSON.stringify({ ...asset_metadata(next, 'approved', null), project_id })) as Record<string, unknown>, '', at);
-    const { stored_status: _stored_status, signature: _signature, ...body } = persisted;
+    const body = as_persisted(next, 'approved', at);
     return plan_signed_change({
         label: `asset ${next.asset_id}`,
         title: `Approve ${body.type} asset ${body.name} v${body.version} (${body.asset_id})`,
-        payload: asset_payload(body, manager.memory.partition),
+        payload: asset_payload(body, manager.memory.partition, 'approve', not_after),
         content: review_content(body),
         prior_node_id: prior?.node_id ?? null,
         approved_prior: prior?.status === 'approved' ? prior : null,
-        last_approved: async () => {
-            const previous = await last_approved_asset(manager, project_id, next.asset_id);
-            return previous && { version: previous.version, content: review_content(previous) };
-        },
+        last_approved: last_approved_content(manager, project_id, next.asset_id),
         latest_node_id: async () => (await get_memory_asset(manager, project_id, next.asset_id))?.node_id ?? null,
         write: async (signature) => {
-            const written = await write_asset(manager, next, 'approved', signature, at);
+            const written = await write_asset(manager, next, 'approved', signature, not_after, at);
             return written.status === 'approved' ? written : null;
+        },
+        approvals: manager.approval_verifier,
+    });
+};
+
+export const plan_asset_revoke = async (
+    manager: project_memory, project_id: string, change: asset_revoke_change, { at = Date.now() }: approval_options = {},
+): Promise<approval_plan<memory_asset>> => {
+    if (change.asset_id.startsWith(skill_asset_prefix)) throw new Error(`asset ${change.asset_id} follows a skill; archive the skill instead`);
+    const prior = await get_memory_asset(manager, project_id, change.asset_id);
+    if (!prior || prior.status === 'archived') throw new Error(`asset ${change.asset_id} was not found in project ${project_id}`);
+    const { next } = await next_asset_version(manager, project_id, governed_input(prior, { at }), undefined, at);
+    const body = as_persisted(next, 'archived', at);
+    return plan_signed_change({
+        label: `asset ${change.asset_id}`,
+        title: `Revoke ${body.type} asset ${body.name} v${body.version} (${body.asset_id})`,
+        payload: asset_payload(body, manager.memory.partition, 'revoke', null),
+        content: review_content(body),
+        prior_node_id: prior.node_id,
+        approved_prior: null,
+        last_approved: last_approved_content(manager, project_id, change.asset_id),
+        latest_node_id: async () => (await get_memory_asset(manager, project_id, change.asset_id))?.node_id ?? null,
+        write: async (signature) => {
+            const written = await write_asset(manager, next, 'archived', signature, null, at);
+            return written.status === 'archived' ? written : null;
         },
         approvals: manager.approval_verifier,
     });

@@ -30,7 +30,7 @@ import { project_state, type project_event, type project_source_link } from './p
 import { get_project_tasks, type project_task } from './project_tasks.js';
 import {
     active_skill_status, archive_project_skill, create_project_skill, every_skill_status, get_project_skill, list_project_skills, match_project_skills,
-    match_skills, plan_skill_change, type active_project_skill, type project_skill, type project_skill_input, type project_skill_match, type project_skill_status, type skill_approval_change,
+    match_skills, plan_skill_change, plan_skill_revoke, type active_project_skill, type project_skill, type project_skill_input, type project_skill_match, type project_skill_status, type skill_approval_change, type skill_revoke_change,
 } from './project_skills.js';
 import {
     code_callers, code_callees, code_impact, code_symbols_from_nodes, search_code_symbols,
@@ -38,9 +38,10 @@ import {
 } from './project_code_index.js';
 import { import_project_session, list_project_sessions, type project_session, type project_session_input } from './project_sessions.js';
 import {
-    decide_memory_asset_access, get_memory_asset, govern_memory_asset, list_memory_assets, plan_asset_change, register_memory_asset, resolve_memory_asset_loadout,
-    type approved_memory_asset, type asset_approval_change, type memory_asset, type memory_asset_access, type memory_asset_decision, type memory_asset_input, type memory_asset_loadout, type memory_asset_loadout_input, type memory_asset_permission,
+    decide_memory_asset_access, get_memory_asset, govern_memory_asset, list_memory_assets, plan_asset_change, plan_asset_revoke, register_memory_asset, resolve_memory_asset_loadout,
+    type approved_memory_asset, type asset_approval_change, type asset_revoke_change, type memory_asset, type memory_asset_access, type memory_asset_decision, type memory_asset_input, type memory_asset_loadout, type memory_asset_loadout_input, type memory_asset_permission,
 } from './project_assets.js';
+import type { approval_options } from './signed_change.js';
 import { build_agent_memory_manifest, type agent_memory_manifest, type agent_memory_manifest_input } from './project_agent_manifest.js';
 import {
     default_project_contract,
@@ -67,6 +68,8 @@ export type approval_change = skill_approval_change | asset_approval_change;
 export type approval_outcome =
     | { kind: 'skill'; skill: active_project_skill; unchanged: boolean }
     | { kind: 'asset'; asset: approved_memory_asset; unchanged: boolean };
+export type revoke_change = skill_revoke_change | asset_revoke_change;
+export type revoke_outcome = { kind: 'skill'; skill: project_skill } | { kind: 'asset'; asset: memory_asset };
 
 export type project_source_input = {
     connector_id: string;
@@ -385,17 +388,25 @@ export class project_memory {
      * wrote that object meanwhile and the signature verifies. A change already approved as planned
      * asks for nothing and writes nothing.
      */
-    approveChange(project_id: string, change: skill_approval_change, sign: operator_signer): Promise<Extract<approval_outcome, { kind: 'skill' }>>;
-    approveChange(project_id: string, change: asset_approval_change, sign: operator_signer): Promise<Extract<approval_outcome, { kind: 'asset' }>>;
-    approveChange(project_id: string, change: approval_change, sign: operator_signer): Promise<approval_outcome>;
-    async approveChange(project_id: string, change: approval_change, sign: operator_signer): Promise<approval_outcome> {
+    approveChange(project_id: string, change: skill_approval_change, sign: operator_signer, options?: approval_options): Promise<Extract<approval_outcome, { kind: 'skill' }>>;
+    approveChange(project_id: string, change: asset_approval_change, sign: operator_signer, options?: approval_options): Promise<Extract<approval_outcome, { kind: 'asset' }>>;
+    approveChange(project_id: string, change: approval_change, sign: operator_signer, options?: approval_options): Promise<approval_outcome>;
+    async approveChange(project_id: string, change: approval_change, sign: operator_signer, options: approval_options = {}): Promise<approval_outcome> {
         this.state(project_id);
         if (change.kind === 'skill') {
-            const { value, unchanged } = await this.sign_and_commit(await plan_skill_change(this, project_id, change), sign);
+            const { value, unchanged } = await this.sign_and_commit(await plan_skill_change(this, project_id, change, options), sign);
             return { kind: 'skill', skill: value, unchanged };
         }
-        const { value, unchanged } = await this.sign_and_commit(await plan_asset_change(this, project_id, change), sign);
+        const { value, unchanged } = await this.sign_and_commit(await plan_asset_change(this, project_id, change, options), sign);
         return { kind: 'asset', asset: value, unchanged };
+    }
+
+    revokeChange(project_id: string, change: skill_revoke_change, sign: operator_signer, options?: approval_options): Promise<Extract<revoke_outcome, { kind: 'skill' }>>;
+    revokeChange(project_id: string, change: asset_revoke_change, sign: operator_signer, options?: approval_options): Promise<Extract<revoke_outcome, { kind: 'asset' }>>;
+    async revokeChange(project_id: string, change: revoke_change, sign: operator_signer, options: approval_options = {}): Promise<revoke_outcome> {
+        this.state(project_id);
+        if (change.kind === 'skill') return { kind: 'skill', skill: (await this.sign_and_commit(await plan_skill_revoke(this, project_id, change, options), sign)).value };
+        return { kind: 'asset', asset: (await this.sign_and_commit(await plan_asset_revoke(this, project_id, change, options), sign)).value };
     }
 
     private async sign_and_commit<T>(plan: approval_plan<T>, sign: operator_signer): Promise<{ value: T; unchanged: boolean }> {
@@ -731,7 +742,8 @@ export const createProjectSkill = (manager: project_memory, project_id: string, 
 export const getProjectSkill = (manager: project_memory, project_id: string, skill_id: string) => manager.getSkill(project_id, skill_id);
 export const listProjectSkills = (manager: project_memory, project_id: string, statuses?: ReadonlySet<project_skill_status> | boolean) => manager.listSkills(project_id, statuses);
 export const matchProjectSkills = (manager: project_memory, project_id: string, query: string, agent_id?: string, limit?: number) => manager.matchSkills(project_id, query, agent_id, limit);
-export const approveProjectChange = (manager: project_memory, project_id: string, change: approval_change, sign: operator_signer) => manager.approveChange(project_id, change, sign);
+export const approveProjectChange = (manager: project_memory, project_id: string, change: approval_change, sign: operator_signer, options?: approval_options) =>
+    manager.approveChange(project_id, change, sign, options);
 export const archiveProjectSkill = (manager: project_memory, project_id: string, skill_id: string, at?: number) => manager.archiveSkill(project_id, skill_id, at);
 export const searchProjectCodeSymbols = (manager: project_memory, project_id: string, query: string, limit?: number) => manager.searchCodeSymbols(project_id, query, limit);
 export const getProjectCodeCallers = (manager: project_memory, project_id: string, symbol: string) => manager.getCodeCallers(project_id, symbol);

@@ -18,9 +18,12 @@ import { canonicalize } from '../hash/canonical_json.js';
 import type { memory_asset_binding, memory_asset_injection_mode } from '../project/project_assets.js';
 
 export type approval_kind = 'skill' | 'asset';
+export type approval_op = 'approve' | 'revoke';
+export type approval_problem = 'signature invalid' | 'expired';
 
 export type approval_payload = {
-    readonly v: 1;
+    readonly v: 2;
+    readonly op: approval_op;
     readonly kind: approval_kind;
     readonly tenant: string;
     readonly partition: string;
@@ -30,7 +33,29 @@ export type approval_payload = {
     readonly content_sha256: string;
     readonly injection_mode: memory_asset_injection_mode | null;
     readonly agents: readonly string[];
+    readonly not_after: number | null;
 };
+
+const day_ms = 86_400_000;
+export const default_approval_days = 14;
+export const max_approval_days = 90;
+
+export const approval_not_after = (at: number, days = default_approval_days): number => {
+    if (!Number.isInteger(days) || days < 1 || days > max_approval_days) throw new Error(`approval days must be an integer from 1 to ${max_approval_days}`);
+    if (!Number.isSafeInteger(at)) throw new Error('approval time must be an integer epoch in milliseconds');
+    return at + days * day_ms;
+};
+
+export const approval_expired = (payload: approval_payload, now: number): boolean =>
+    payload.op === 'approve' && (payload.not_after === null || payload.not_after <= now);
+
+const object_id = /^[a-z0-9:._-]{1,128}$/;
+export const checked_object_id = (id: string, kind: approval_kind): string => {
+    if (!object_id.test(id)) throw new Error(`${kind} id must be 1 to 128 characters of a-z, 0-9, colon, dot, underscore, or hyphen`);
+    return id;
+};
+
+export const usable_version = (version: number): boolean => Number.isSafeInteger(version) && version >= 1;
 
 export type stored_signature = { readonly key_id: string; readonly der_base64: string };
 
@@ -76,7 +101,7 @@ export const strongest_injection_mode = (bindings: readonly memory_asset_binding
     mode_strength.find((mode) => bindings.some((binding) => binding.enabled && binding.injection_mode === mode)) ?? null;
 
 export const same_approval = (left: approval_payload, right: approval_payload): boolean =>
-    canonical_payload({ ...left, version: 0 }) === canonical_payload({ ...right, version: 0 });
+    canonical_payload({ ...left, version: 0, not_after: null }) === canonical_payload({ ...right, version: 0, not_after: null });
 
 export const changed_fields = (previous: Record<string, unknown> | null, next: Record<string, unknown>): string[] =>
     previous ? Object.keys(next).filter((key) => canonicalize(previous[key] ?? null) !== canonicalize(next[key] ?? null)) : [];
@@ -89,6 +114,14 @@ export const parse_signature = (value: unknown): stored_signature | null => {
     if (typeof key_id !== 'string' || !key_id_shape.test(key_id) || typeof der_base64 !== 'string' || !base64.test(der_base64)) return null;
     return { key_id, der_base64 };
 };
+
+export const parse_not_after = (value: unknown): number | null => {
+    const not_after = value && typeof value === 'object' ? (value as Record<string, unknown>).not_after : null;
+    return Number.isSafeInteger(not_after) ? not_after as number : null;
+};
+
+export const stored_approval = (signature: stored_signature, not_after: number | null): Record<string, unknown> =>
+    not_after === null ? { ...signature } : { ...signature, not_after };
 
 export const rejecting_verifier: approval_verifier = { verify: () => null };
 

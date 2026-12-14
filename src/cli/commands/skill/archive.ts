@@ -15,11 +15,13 @@
 
 import type { cli_command } from '../../context/cli_context.js';
 import { command_flags, positional, require_value, with_project } from '../../context/cli_context.js';
+import { open_operator } from '../../context/operator_approval.js';
 import { emit } from '../../output/pretty.js';
 
 export const skill_archive_command: cli_command = async (context) => {
     command_flags(context, []);
     const skill_id = require_value(positional(context), 'skill id');
-    const skill = await with_project(context, (project) => project.archiveSkill(context.project_id, skill_id));
+    const sign = open_operator('archive');
+    const { skill } = await with_project(context, (project) => project.revokeChange(context.project_id, { kind: 'skill', skill_id }, sign));
     emit(context, { ok: true, project_id: context.project_id, skill }, () => `Archived ${skill.name} v${skill.version}`);
 };

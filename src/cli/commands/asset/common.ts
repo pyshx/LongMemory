@@ -45,12 +45,12 @@ export const asset_signer = (action: string, status: memory_asset_status | undef
 };
 
 export const write_asset = async (
-    project: project_memory, project_id: string, write: asset_write, sign: operator_signer | null,
+    project: project_memory, project_id: string, write: asset_write, sign: operator_signer | null, days?: number,
 ): Promise<{ asset: memory_asset; unchanged: boolean }> => {
     if (sign) {
         return project.approveChange(project_id, write.op === 'register'
             ? { kind: 'asset', op: 'register', input: write.input }
-            : { kind: 'asset', op: 'govern', asset_id: write.asset_id, patch: write.patch }, sign);
+            : { kind: 'asset', op: 'govern', asset_id: write.asset_id, patch: write.patch }, sign, { days });
     }
     if (write.status === 'approved') throw new Error('approving an asset needs the operator approval');
     const status = write.status;

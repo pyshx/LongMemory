@@ -16,11 +16,12 @@
 import type { asset_approval_input, memory_asset_input, memory_asset_status } from '../../../core/project/project_assets.js';
 import type { cli_command } from '../../context/cli_context.js';
 import { command_flags, flag, list_flag, require_value, with_project } from '../../context/cli_context.js';
+import { days_flag } from '../../context/operator_approval.js';
 import { emit } from '../../output/pretty.js';
 import { asset_signer, binding_flags, direct_binding, json_object, write_asset, type asset_write } from './common.js';
 
 export const asset_register_command: cli_command = async (context) => {
-    command_flags(context, ['input-json', 'id', 'type', 'name', 'description', 'owner', 'source-type', 'source-ref', 'content-ref', 'status', 'visibility', 'teams', 'labels', 'agents', 'tasks', 'frameworks', 'mode', 'priority', 'created-by']);
+    command_flags(context, ['input-json', 'id', 'type', 'name', 'description', 'owner', 'source-type', 'source-ref', 'content-ref', 'status', 'visibility', 'teams', 'labels', 'agents', 'tasks', 'frameworks', 'mode', 'priority', 'created-by', 'days']);
     const { status: structured_status, ...structured } = json_object<memory_asset_input>(flag(context, 'input-json'), 'input-json');
     const status = (flag(context, 'status') ?? structured_status) as memory_asset_status | undefined;
     const input: asset_approval_input = {
@@ -39,7 +40,8 @@ export const asset_register_command: cli_command = async (context) => {
         bindings: binding_flags(context).length ? binding_flags(context) : structured.bindings,
     };
     const write: asset_write = { op: 'register', input, status };
+    const days = days_flag(context);
     const sign = asset_signer('asset register --status approved', status, direct_binding(input.bindings));
-    const { asset, unchanged } = await with_project(context, (project) => write_asset(project, context.project_id, write, sign));
+    const { asset, unchanged } = await with_project(context, (project) => write_asset(project, context.project_id, write, sign, days));
     emit(context, { ok: true, project_id: context.project_id, unchanged, asset }, () => `Registered ${asset.type} ${asset.name} v${asset.version}`);
 };

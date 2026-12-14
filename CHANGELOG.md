@@ -35,6 +35,9 @@ the end of this file for historical context.
   inside a single `<longmemory-data>` block, the same text an MCP tool reply
   carries. Parse the JSON between the tags. Every `<` and every character a
   model may read as `<` is escaped as a JSON `\u` sequence there.
+  The dashboard proxy and the Python SDK's `recall` already parse it and error
+  on a reply with zero or several envelopes; n8n and other direct callers must
+  parse it themselves.
 - CLI commands that print stored text wrap `--json` output in the same block.
   The VS Code extension and the Kilo and OpenCode plugins read it through a
   copy of `src/core/security/envelope.ts` that `pnpm integration:sync` keeps in

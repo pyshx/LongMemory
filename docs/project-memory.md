@@ -337,13 +337,28 @@ const skill = await projects.createSkill("longmemory", {
   resources: [{ path: "README.md" }],
 });
 
-await projects.bindSkill("longmemory", skill.skill_id, ["reviewer"]);
 const matches = await projects.matchSkills(
   "longmemory",
   "run the release checklist",
   "reviewer",
 );
 ```
+
+A created Skill is proposed, and `matchSkills` returns only active Skills. A
+Skill is active only while the operator's signature verifies for its current
+version, content, and agents. The operator approves and binds at a terminal,
+with Touch ID:
+
+```sh
+longmemory approval pubkey | sudo longmemory approval install-key   # once per machine
+longmemory skill approve <skill-id>
+longmemory skill bind <skill-id> --agents reviewer
+```
+
+Any later write to the Skill, and any direct database edit, leaves a version
+that no signature covers, so it reads as proposed until the operator approves
+it again. Assets follow the same rule: only an operator approval makes an asset
+`approved` or binds it for direct injection.
 
 Creating a Skill with an existing `skill_id` creates a superseding version;
 prior versions remain historically explainable. Archiving also creates an

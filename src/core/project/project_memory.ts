@@ -29,8 +29,8 @@ import { collect_project_contradictions, recall_project_memory, type project_rec
 import { project_state, type project_event, type project_source_link } from './project_state.js';
 import { get_project_tasks, type project_task } from './project_tasks.js';
 import {
-    approve_project_skill, archive_project_skill, bind_project_skill, create_project_skill, get_project_skill, list_project_skills, match_project_skills,
-    type project_skill, type project_skill_input, type project_skill_match, type project_skill_status,
+    archive_project_skill, create_project_skill, get_project_skill, list_project_skills, match_project_skills, plan_skill_change,
+    type active_project_skill, type project_skill, type project_skill_input, type project_skill_match, type project_skill_status, type skill_approval_change,
 } from './project_skills.js';
 import { active_skill_status, every_skill_status } from './project_skills.js';
 import {
@@ -39,8 +39,8 @@ import {
 } from './project_code_index.js';
 import { import_project_session, list_project_sessions, type project_session, type project_session_input } from './project_sessions.js';
 import {
-    decide_memory_asset_access, get_memory_asset, govern_memory_asset, list_memory_assets, register_memory_asset, resolve_memory_asset_loadout,
-    type memory_asset, type memory_asset_access, type memory_asset_decision, type memory_asset_input, type memory_asset_loadout, type memory_asset_loadout_input, type memory_asset_permission,
+    decide_memory_asset_access, get_memory_asset, govern_memory_asset, list_memory_assets, plan_asset_change, register_memory_asset, resolve_memory_asset_loadout,
+    type approved_memory_asset, type asset_approval_change, type memory_asset, type memory_asset_access, type memory_asset_decision, type memory_asset_input, type memory_asset_loadout, type memory_asset_loadout_input, type memory_asset_permission,
 } from './project_assets.js';
 import { build_agent_memory_manifest, type agent_memory_manifest, type agent_memory_manifest_input } from './project_agent_manifest.js';
 import {
@@ -54,12 +54,22 @@ import {
     project_world_kinds,
 } from './project_world.js';
 import { assert_memory_text_size } from '../security/limits.js';
+import type { approval_plan, approval_verifier, operator_signer } from '../security/approval.js';
+import { installed_verifier } from '../security/approval_key.js';
 
 export type project_memory_config = project_config & {
     memory?: long_memory;
     connector_registry?: ConnectorRegistry;
     readonly?: boolean;
+    // Set only by code. No flag, variable, or file reaches it, so production reads trust only the
+    // root-owned key; tests pass a verifier for a software key.
+    verifier?: approval_verifier;
 };
+
+export type approval_change = skill_approval_change | asset_approval_change;
+export type approval_outcome =
+    | { kind: 'skill'; skill: active_project_skill; unchanged: boolean }
+    | { kind: 'asset'; asset: approved_memory_asset; unchanged: boolean };
 
 export type project_source_input = {
     connector_id: string;
@@ -120,6 +130,7 @@ const run_after = <T>(tail: Promise<void>, work: () => Promise<T>): [Promise<T>,
 export class project_memory {
     readonly memory: long_memory;
     readonly connector_registry: ConnectorRegistry;
+    readonly approval_verifier: approval_verifier;
     private readonly states = new Map<string, project_state>();
     private readonly owns_memory: boolean;
     private readonly max_context_tokens: number;
@@ -140,6 +151,7 @@ export class project_memory {
         this.connector_registry = config.connector_registry ?? default_connector_registry;
         this.max_context_tokens = config.max_context_tokens ?? 2048;
         this.readonly = config.readonly ?? false;
+        this.approval_verifier = config.verifier ?? installed_verifier;
     }
 
     createProject(config: project_config): Promise<ProjectWorld> {
@@ -294,7 +306,7 @@ export class project_memory {
                         asset_id, type, name: link.label, description,
                         owner_id: 'project', source_type: link.source_type, source_ref: effective.current_ref ?? connector_id,
                         content_ref: `longmemory://project/${encodeURIComponent(project_id)}/asset/${encodeURIComponent(asset_id)}`,
-                        status: prior?.status ?? 'candidate', visibility: prior?.visibility ?? 'project', confidence: report.failures.length ? 0.6 : 0.9,
+                        status: prior ? undefined : 'candidate', visibility: prior?.visibility ?? 'project', confidence: report.failures.length ? 0.6 : 0.9,
                         labels: [connector_id, link.source_type, link.world_kind],
                         payload: {
                             connector_id, world_id: state.project.world_ids[link.world_kind], snapshot_ref: effective.current_ref,
@@ -349,14 +361,11 @@ export class project_memory {
         return get_project_tasks(this.memory, state);
     }
 
-    // The skill's event and its asset's event take their text from the input alone, so both start
-    // embedding before the write waits for its turn.
+    // The skill's event takes its text from the input alone, so it starts embedding before the write
+    // waits for its turn.
     createSkill(project_id: string, input: project_skill_input): Promise<project_skill> {
         this.state(project_id);
-        return this.serialized(() => create_project_skill(this, project_id, input), () => [
-            skill_event_text(input.name, input.description, input.instructions),
-            asset_event_text('skill', input.name, input.description),
-        ]);
+        return this.serialized(() => create_project_skill(this, project_id, input), () => [skill_event_text(input.name, input.description, input.instructions)]);
     }
 
     getSkill(project_id: string, skill_id: string): Promise<project_skill | null> {
@@ -376,14 +385,27 @@ export class project_memory {
         return match_project_skills(this, project_id, query, agent_id, limit);
     }
 
-    bindSkill(project_id: string, skill_id: string, agent_ids: string[], at?: number): Promise<project_skill> {
+    // The one write that approves. It plans the next version outside the write queue, asks the
+    // operator to sign it, which can take minutes, and then writes it in its turn only when nothing
+    // wrote that object meanwhile and the signature verifies. A change already approved as planned
+    // asks for nothing and writes nothing.
+    approveChange(project_id: string, change: skill_approval_change, sign: operator_signer): Promise<Extract<approval_outcome, { kind: 'skill' }>>;
+    approveChange(project_id: string, change: asset_approval_change, sign: operator_signer): Promise<Extract<approval_outcome, { kind: 'asset' }>>;
+    approveChange(project_id: string, change: approval_change, sign: operator_signer): Promise<approval_outcome>;
+    async approveChange(project_id: string, change: approval_change, sign: operator_signer): Promise<approval_outcome> {
         this.state(project_id);
-        return this.serialized(() => bind_project_skill(this, project_id, skill_id, agent_ids, at));
+        if (change.kind === 'skill') {
+            const { value, unchanged } = await this.sign_and_commit(await plan_skill_change(this, project_id, change), sign);
+            return { kind: 'skill', skill: value, unchanged };
+        }
+        const { value, unchanged } = await this.sign_and_commit(await plan_asset_change(this, project_id, change), sign);
+        return { kind: 'asset', asset: value, unchanged };
     }
 
-    approveSkill(project_id: string, skill_id: string, reviewed_version: number, at?: number): Promise<project_skill> {
-        this.state(project_id);
-        return this.serialized(() => approve_project_skill(this, project_id, skill_id, reviewed_version, at));
+    private async sign_and_commit<T>(plan: approval_plan<T>, sign: operator_signer): Promise<{ value: T; unchanged: boolean }> {
+        if ('unchanged' in plan) return { value: plan.unchanged, unchanged: true };
+        const signature = await sign(plan.request);
+        return { value: await this.serialized(() => plan.commit(signature)), unchanged: false };
     }
 
     archiveSkill(project_id: string, skill_id: string, at?: number): Promise<project_skill> {
@@ -705,7 +727,7 @@ export const createProjectSkill = (manager: project_memory, project_id: string, 
 export const getProjectSkill = (manager: project_memory, project_id: string, skill_id: string) => manager.getSkill(project_id, skill_id);
 export const listProjectSkills = (manager: project_memory, project_id: string, statuses?: ReadonlySet<project_skill_status> | boolean) => manager.listSkills(project_id, statuses);
 export const matchProjectSkills = (manager: project_memory, project_id: string, query: string, agent_id?: string, limit?: number) => manager.matchSkills(project_id, query, agent_id, limit);
-export const bindProjectSkill = (manager: project_memory, project_id: string, skill_id: string, agent_ids: string[], at?: number) => manager.bindSkill(project_id, skill_id, agent_ids, at);
+export const approveProjectChange = (manager: project_memory, project_id: string, change: approval_change, sign: operator_signer) => manager.approveChange(project_id, change, sign);
 export const archiveProjectSkill = (manager: project_memory, project_id: string, skill_id: string, at?: number) => manager.archiveSkill(project_id, skill_id, at);
 export const searchProjectCodeSymbols = (manager: project_memory, project_id: string, query: string, limit?: number) => manager.searchCodeSymbols(project_id, query, limit);
 export const getProjectCodeCallers = (manager: project_memory, project_id: string, symbol: string) => manager.getCodeCallers(project_id, symbol);

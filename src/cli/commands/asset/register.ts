@@ -13,16 +13,17 @@
  */
 
 
-import { operator_only_reason, type memory_asset_input } from '../../../core/project/project_assets.js';
+import type { asset_approval_input, memory_asset_input, memory_asset_status } from '../../../core/project/project_assets.js';
 import type { cli_command } from '../../context/cli_context.js';
 import { command_flags, flag, list_flag, require_value, with_project } from '../../context/cli_context.js';
 import { emit } from '../../output/pretty.js';
-import { assert_operator_change, binding_flags, json_object } from './common.js';
+import { asset_signer, binding_flags, json_object, write_asset, type asset_write } from './common.js';
 
 export const asset_register_command: cli_command = async (context) => {
     command_flags(context, ['input-json', 'id', 'type', 'name', 'description', 'owner', 'source-type', 'source-ref', 'content-ref', 'status', 'visibility', 'teams', 'labels', 'agents', 'tasks', 'frameworks', 'mode', 'priority', 'created-by']);
-    const structured = json_object<memory_asset_input>(flag(context, 'input-json'), 'input-json');
-    const input: memory_asset_input = {
+    const { status: structured_status, ...structured } = json_object<memory_asset_input>(flag(context, 'input-json'), 'input-json');
+    const status = (flag(context, 'status') ?? structured_status) as memory_asset_status | undefined;
+    const input: asset_approval_input = {
         ...structured,
         asset_id: flag(context, 'id') ?? structured.asset_id,
         type: (flag(context, 'type') ?? structured.type) as memory_asset_input['type'],
@@ -32,15 +33,13 @@ export const asset_register_command: cli_command = async (context) => {
         source_type: require_value(flag(context, 'source-type') ?? structured.source_type, 'asset source type'),
         source_ref: flag(context, 'source-ref') ?? structured.source_ref,
         content_ref: require_value(flag(context, 'content-ref') ?? structured.content_ref, 'asset content ref'),
-        status: (flag(context, 'status') ?? structured.status) as memory_asset_input['status'],
         visibility: (flag(context, 'visibility') ?? structured.visibility) as memory_asset_input['visibility'],
         team_ids: list_flag(context, 'teams').length ? list_flag(context, 'teams') : structured.team_ids,
         labels: list_flag(context, 'labels').length ? list_flag(context, 'labels') : structured.labels,
         bindings: binding_flags(context).length ? binding_flags(context) : structured.bindings,
     };
-    const asset = await with_project(context, async (project) => {
-        assert_operator_change(operator_only_reason(input.asset_id ? await project.getAsset(context.project_id, input.asset_id) : null, input));
-        return project.registerAsset(context.project_id, input);
-    });
-    emit(context, { ok: true, project_id: context.project_id, asset }, () => `Registered ${asset.type} ${asset.name} v${asset.version}`);
+    const write: asset_write = { op: 'register', input, status };
+    const sign = asset_signer('asset register --status approved', write);
+    const { asset, unchanged } = await with_project(context, (project) => write_asset(project, context.project_id, write, sign));
+    emit(context, { ok: true, project_id: context.project_id, unchanged, asset }, () => `Registered ${asset.type} ${asset.name} v${asset.version}`);
 };

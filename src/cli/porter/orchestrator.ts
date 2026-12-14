@@ -142,7 +142,7 @@ export async function port_sessions(project: project_memory, project_id: string,
                 source_ref: session.source_path,
                 asset_id,
                 asset_name: session.title,
-                asset_status: prior?.status ?? 'candidate',
+                asset_status: prior && prior.status !== 'approved' ? prior.status : 'candidate',
                 asset_visibility: prior?.visibility ?? 'agent',
                 messages: prepared.values,
                 metadata: {

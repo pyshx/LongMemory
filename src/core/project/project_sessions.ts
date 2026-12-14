@@ -17,7 +17,7 @@ import type { long_memory } from '../create_memory.js';
 import type { ProjectWorld } from './project_world.js';
 import type { project_state } from './project_state.js';
 import { ingest_project_event } from './project_ingest.js';
-import type { memory_asset_status, memory_asset_visibility } from './project_assets.js';
+import type { memory_asset_visibility, unsigned_asset_status } from './project_assets.js';
 
 export type project_session_role = 'system' | 'user' | 'assistant' | 'tool';
 
@@ -39,7 +39,7 @@ export type project_session_input = {
     metadata?: Record<string, unknown>;
     asset_id?: string;
     asset_name?: string;
-    asset_status?: memory_asset_status;
+    asset_status?: unsigned_asset_status;
     asset_visibility?: memory_asset_visibility;
 };
 

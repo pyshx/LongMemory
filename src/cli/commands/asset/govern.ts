@@ -13,27 +13,26 @@
  */
 
 
-import { operator_only_reason, type memory_asset_input } from '../../../core/project/project_assets.js';
+import type { memory_asset_input, memory_asset_status } from '../../../core/project/project_assets.js';
 import type { cli_command } from '../../context/cli_context.js';
 import { command_flags, flag, list_flag, positional, require_value, with_project } from '../../context/cli_context.js';
 import { emit } from '../../output/pretty.js';
-import { assert_operator_change, binding_flags, json_object } from './common.js';
+import { asset_signer, binding_flags, json_object, write_asset, type asset_write } from './common.js';
 
 export const asset_govern_command: cli_command = async (context) => {
     command_flags(context, ['patch-json', 'status', 'visibility', 'teams', 'labels', 'agents', 'tasks', 'frameworks', 'mode', 'priority', 'created-by']);
     const asset_id = require_value(positional(context), 'asset id');
-    const structured = json_object<memory_asset_input>(flag(context, 'patch-json'), 'patch-json');
+    const { status: structured_status, ...structured } = json_object<memory_asset_input>(flag(context, 'patch-json'), 'patch-json');
+    const status = (flag(context, 'status') ?? structured_status) as memory_asset_status | undefined;
     const patch = {
         ...structured,
-        status: (flag(context, 'status') ?? structured.status) as memory_asset_input['status'],
         visibility: (flag(context, 'visibility') ?? structured.visibility) as memory_asset_input['visibility'],
         team_ids: list_flag(context, 'teams').length ? list_flag(context, 'teams') : structured.team_ids,
         labels: list_flag(context, 'labels').length ? list_flag(context, 'labels') : structured.labels,
         bindings: binding_flags(context).length ? binding_flags(context) : structured.bindings,
     };
-    const asset = await with_project(context, async (project) => {
-        assert_operator_change(operator_only_reason(await project.getAsset(context.project_id, asset_id), patch));
-        return project.governAsset(context.project_id, asset_id, patch);
-    });
-    emit(context, { ok: true, project_id: context.project_id, asset }, () => `Governed ${asset.name} v${asset.version} · ${asset.status}`);
+    const write: asset_write = { op: 'govern', asset_id, patch, status };
+    const sign = asset_signer('asset govern --status approved', write);
+    const { asset, unchanged } = await with_project(context, (project) => write_asset(project, context.project_id, write, sign));
+    emit(context, { ok: true, project_id: context.project_id, unchanged, asset }, () => `Governed ${asset.name} v${asset.version} · ${asset.status}`);
 };

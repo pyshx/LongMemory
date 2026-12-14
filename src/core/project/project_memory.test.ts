@@ -26,6 +26,7 @@ import { count_tokens } from '../recall/context_builder.js';
 import type { memory_asset_input } from './project_assets.js';
 import { listProjectSkills, project_memory } from './project_memory.js';
 import { every_skill_status, type project_skill_input } from './project_skills.js';
+import { software_key } from '../security/software_key.test.js';
 import { project_state, type project_event } from './project_state.js';
 
 // better-sqlite3 refuses `readonly` on a temporary database, so the read-only store has to be a
@@ -318,15 +319,15 @@ test('a write that calls another write of the same manager runs it inline, and a
     const manager = new project_memory({ memory, ...config });
     await manager.createProject(config);
 
-    // createSkill writes the skill event, then registers its asset, which writes an asset event.
+    // importSession writes the session, then registers its asset, which writes an asset event.
     const imports = hold_next_import(memory);
-    const [skill] = await Promise.all([
-        manager.createSkill('release', { name: 'Release checklist', description: 'Steps before a release.', instructions: ['Tag the build.'], triggers: ['release'] }),
+    const [session] = await Promise.all([
+        manager.importSession('release', { session_id: 'run-1', agent_id: 'builder', provider: 'codex', messages: [{ role: 'user', content: 'Tag the build.', at: 1_000 }] }),
         manager.ingestProjectEvent('release', { kind: 'decision', text: 'Ship on Fridays.', topic: 'release day' }),
     ]);
-    assert.equal(skill.version, 1);
-    assert.deepEqual(imports, ['start skill', 'end skill', 'start asset', 'end asset', 'start decision', 'end decision'],
-        'the decision must wait until the skill and the asset it registers are both written');
+    assert.equal(session.session_id, 'run-1');
+    assert.deepEqual(imports, ['start session_turn', 'end session_turn', 'start asset', 'end asset', 'start decision', 'end decision'],
+        'the decision must wait until the session and the asset it registers are both written');
     assert.deepEqual(kept_summary(manager), await replayed_summary(memory));
     await memory.close();
 });
@@ -753,10 +754,9 @@ const release_skill = { name: 'Release checklist', description: 'Steps before a 
 const release_wiki = { type: 'llm_wiki' as const, name: 'Release wiki', description: 'Pages about releases.', owner_id: 'project', source_type: 'docs', content_ref: 'longmemory://release/wiki' };
 
 test('a save overlapping a skill write and an asset write does not wait for their embeddings', async () => {
-    // The texts the skill event, the skill's asset event, the asset event and the decision embed.
+    // The texts the skill event, the asset event and the decision embed.
     const embedder = gated_embedder([
         'Release checklist\n\nSteps before a release.\n\n1. Tag the build.',
-        'skill: Release checklist\n\nSteps before a release.',
         'llm_wiki: Release wiki\n\nPages about releases.',
         'Ship on Fridays.',
     ]);
@@ -771,12 +771,10 @@ test('a save overlapping a skill write and an asset write does not wait for thei
         manager.registerAsset('release', release_wiki),
         manager.ingestProjectEvent('release', { kind: 'decision', text: 'Ship on Fridays.', topic: 'release day' }),
     ]);
-    assert.equal(embedder.most_in_flight(), 4, 'the skill, its asset, the asset and the decision must all embed before any of them waits for its turn');
-    assert.deepEqual(imports, ['start skill', 'end skill', 'start asset', 'end asset', 'start asset', 'end asset', 'start decision', 'end decision'],
+    assert.equal(embedder.most_in_flight(), 3, 'the skill, the asset and the decision must all embed before any of them waits for its turn');
+    assert.deepEqual(imports, ['start skill', 'end skill', 'start asset', 'end asset', 'start decision', 'end decision'],
         'the writes must still apply one at a time, in call order');
-    const skill_asset = await manager.getAsset('release', `asset:skill:${skill.skill_id}`);
     assert.deepEqual((await memory.explain(skill.node_id)).node?.vectors.semantic, vector_of('Release checklist\n\nSteps before a release.\n\n1. Tag the build.'));
-    assert.deepEqual((await memory.explain(skill_asset?.node_id ?? '')).node?.vectors.semantic, vector_of('skill: Release checklist\n\nSteps before a release.'));
     assert.deepEqual((await memory.explain(wiki.node_id)).node?.vectors.semantic, vector_of('llm_wiki: Release wiki\n\nPages about releases.'));
     assert.deepEqual((await memory.explain(decision)).node?.vectors.semantic, vector_of('Ship on Fridays.'));
     assert.deepEqual(kept_summary(manager), await replayed_summary(memory));
@@ -831,22 +829,23 @@ test('after skill and asset writes, failed embeddings included, every read of th
         },
     });
     const config = { tenant_id: 'default', project_id: 'release', name: 'Release' };
-    const manager = new project_memory({ memory, ...config });
+    const operator = software_key();
+    const manager = new project_memory({ memory, ...config, verifier: operator.verifier });
     await manager.createProject(config);
     await manager.ingestProjectEvent('release', { kind: 'decision', text: 'Ship on Fridays.', topic: 'release day' });
     await manager.ingestProjectEvent('release', { kind: 'task', text: 'Write the release notes', topic: 'notes', status: 'open' });
 
     const skill = await manager.createSkill('release', { ...release_skill, agent_ids: ['builder'] });
     const revised = await manager.createSkill('release', { ...release_skill, instructions: ['Tag the build.', 'Publish the notes.'] });
-    await manager.approveSkill('release', revised.skill_id, revised.version);
-    await manager.bindSkill('release', skill.skill_id, ['builder', 'reviewer']);
+    await manager.approveChange('release', { kind: 'skill', op: 'approve', skill_id: revised.skill_id }, operator.signer);
+    await manager.approveChange('release', { kind: 'skill', op: 'bind', skill_id: skill.skill_id, agent_ids: ['builder', 'reviewer'] }, operator.signer);
     const hotfix = await manager.createSkill('release', { name: 'Hotfix', description: 'Patch a release.', instructions: ['Branch from the tag.'], triggers: ['hotfix'] });
     await manager.archiveSkill('release', hotfix.skill_id);
     const wiki = await manager.registerAsset('release', release_wiki);
-    await manager.governAsset('release', wiki.asset_id, { status: 'approved', description: 'Approved pages about releases.' });
+    await manager.approveChange('release', { kind: 'asset', op: 'govern', asset_id: wiki.asset_id, patch: { description: 'Approved pages about releases.' } }, operator.signer);
 
-    // A skill whose asset fails to embed and an asset that fails to embed store nothing.
-    failing = 'skill: Rollback\n\nUndo a release.';
+    // A skill that fails to embed and an asset that fails to embed store nothing.
+    failing = 'Rollback\n\nUndo a release.\n\n1. Revert the tag.';
     await assert.rejects(
         manager.createSkill('release', { skill_id: 'skill:rollback', name: 'Rollback', description: 'Undo a release.', instructions: ['Revert the tag.'], triggers: ['rollback'] }),
         /embedding provider unavailable/,
@@ -861,7 +860,7 @@ test('after skill and asset writes, failed embeddings included, every read of th
     const kept = await derived_reads(manager);
     assert.equal(kept.skills.length, 2);
     assert.equal(kept.assets.length, 3);
-    const rebuilt = new project_memory({ memory, ...config });
+    const rebuilt = new project_memory({ memory, ...config, verifier: operator.verifier });
     await rebuilt.openProject(config);
     assert.deepEqual(kept, await derived_reads(rebuilt), 'every read of the kept state must equal the same read of a rebuild from the store');
     await memory.close();

@@ -13,8 +13,14 @@
  */
 
 
+
 import { hash_canonical } from '../hash/content_hash.js';
+import {
+    binding_targets, changed_fields, content_sha256, parse_signature, same_approval,
+    type approval_payload, type approval_plan, type approval_verifier, type stored_signature, type verified_approval,
+} from '../security/approval.js';
 import type { HydroNode } from '../types/hydro_node.js';
+import type { memory_asset_binding } from './project_assets.js';
 import { skill_event_text } from './project_event_text.js';
 import type { project_memory } from './project_memory.js';
 
@@ -24,10 +30,6 @@ export type project_skill_status = 'proposed' | 'active' | 'archived';
 
 export const active_skill_status: ReadonlySet<project_skill_status> = new Set(['active']);
 export const every_skill_status: ReadonlySet<project_skill_status> = new Set(['proposed', 'active', 'archived']);
-
-const asset_status_for: Record<project_skill_status, 'candidate' | 'approved' | 'archived'> = {
-    proposed: 'candidate', active: 'approved', archived: 'archived',
-};
 
 export type project_skill_resource = {
     path: string;
@@ -51,18 +53,35 @@ export type project_skill_input = {
     at?: number;
 };
 
-export type project_skill = Required<Pick<project_skill_input,
-    'name' | 'description' | 'triggers' | 'instructions' | 'validation' | 'resources' | 'agent_ids' | 'visibility'
->> & {
+export type project_skill_body = {
     skill_id: string;
     node_id: string;
     project_id: string;
-    version: number;
-    status: project_skill_status;
+    name: string;
+    description: string;
+    triggers: string[];
+    instructions: string[];
+    validation: string[];
+    resources: project_skill_resource[];
+    agent_ids: string[];
+    visibility: project_skill_visibility;
     owner: string | null;
+    version: number;
     created_at: number;
     updated_at: number;
 };
+
+// A skill is active only while the operator's signature verifies for its current version, content,
+// and agents. invalid_signature marks a proposed skill whose stored status claims more than that.
+export type project_skill = project_skill_body & (
+    | { status: 'active'; approval: verified_approval }
+    | { status: 'proposed'; approval: null; invalid_signature: boolean }
+    | { status: 'archived'; approval: null });
+export type active_project_skill = Extract<project_skill, { status: 'active' }>;
+
+export type skill_approval_change =
+    | { kind: 'skill'; op: 'approve'; skill_id: string }
+    | { kind: 'skill'; op: 'bind'; skill_id: string; agent_ids: string[] };
 
 export type project_skill_match = {
     skill: project_skill;
@@ -70,35 +89,63 @@ export type project_skill_match = {
     matched_triggers: string[];
 };
 
+type stored_skill = project_skill_body & { stored_status: unknown; signature: stored_signature | null };
+
+const visibilities: readonly project_skill_visibility[] = ['private', 'project', 'team', 'restricted'];
 const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 const resources = (value: unknown): project_skill_resource[] => Array.isArray(value) ? value.filter((item): item is project_skill_resource =>
     !!item && typeof item === 'object' && typeof (item as project_skill_resource).path === 'string') : [];
 const tokens = (value: string): Set<string> => new Set(value.toLocaleLowerCase().match(/[\p{L}\p{N}_-]+/gu) ?? []);
 const clean = (values: string[], name: string): string[] => {
-    const result = [...new Set(values.map((value) => value.trim()).filter(Boolean))];
+    const result = unique(values);
     if (!result.length) throw new Error(`${name} must contain at least one value`);
     return result;
 };
+const unique = (values: readonly string[]): string[] => [...new Set(values.map((value) => value.trim()).filter(Boolean))];
 
-const from_node = (node: HydroNode): project_skill => ({
-    skill_id: String(node.metadata.skill_id),
-    node_id: node.id,
-    project_id: String(node.metadata.project_id),
-    name: String(node.metadata.skill_name),
-    description: String(node.metadata.skill_description),
-    version: Number(node.metadata.skill_version),
-    status: node.metadata.skill_status === 'active' ? 'active' : node.metadata.skill_status === 'archived' ? 'archived' : 'proposed',
-    triggers: strings(node.metadata.skill_triggers),
-    instructions: strings(node.metadata.skill_instructions),
-    validation: strings(node.metadata.skill_validation),
-    resources: resources(node.metadata.skill_resources),
-    agent_ids: strings(node.metadata.skill_agent_ids),
-    visibility: ['private', 'project', 'team', 'restricted'].includes(String(node.metadata.skill_visibility))
-        ? node.metadata.skill_visibility as project_skill_visibility : 'project',
-    owner: typeof node.metadata.owner === 'string' ? node.metadata.owner : null,
-    created_at: Number(node.metadata.skill_created_at ?? node.temporal.recorded_at),
-    updated_at: node.temporal.recorded_at,
+const parse_skill = (metadata: Record<string, unknown>, node_id: string, recorded_at: number): stored_skill => ({
+    skill_id: String(metadata.skill_id),
+    node_id,
+    project_id: String(metadata.project_id),
+    name: String(metadata.skill_name),
+    description: String(metadata.skill_description),
+    version: Number(metadata.skill_version),
+    stored_status: metadata.skill_status,
+    signature: parse_signature(metadata.skill_approval),
+    triggers: strings(metadata.skill_triggers),
+    instructions: strings(metadata.skill_instructions),
+    validation: strings(metadata.skill_validation),
+    resources: resources(metadata.skill_resources),
+    agent_ids: strings(metadata.skill_agent_ids),
+    visibility: visibilities.includes(metadata.skill_visibility as project_skill_visibility) ? metadata.skill_visibility as project_skill_visibility : 'project',
+    owner: typeof metadata.owner === 'string' ? metadata.owner : null,
+    created_at: Number(metadata.skill_created_at ?? recorded_at),
+    updated_at: recorded_at,
 });
+
+const skill_fields = (skill: project_skill_body) => ({
+    name: skill.name, description: skill.description, triggers: skill.triggers, instructions: skill.instructions,
+    validation: skill.validation, resources: skill.resources, visibility: skill.visibility,
+});
+
+// The bindings a skill's agents stand for: direct injection to each named agent, or to every agent
+// of the project when it names none.
+export const skill_bindings = (agent_ids: readonly string[], created_by: string): memory_asset_binding[] => agent_ids.map((agent_id) => ({
+    target_type: 'agent', target_id: agent_id, injection_mode: 'direct', priority: 0.9, required: false, enabled: true, created_by,
+}));
+
+const skill_payload = (skill: project_skill_body): approval_payload => ({
+    v: 1, kind: 'skill', project: skill.project_id, id: skill.skill_id, version: skill.version,
+    content_sha256: content_sha256(skill_fields(skill)), injection_mode: 'direct', agents: binding_targets(skill_bindings(skill.agent_ids, '')),
+});
+
+const trust_skill = (stored: stored_skill, verifier: approval_verifier): project_skill => {
+    const { stored_status, signature, ...body } = stored;
+    if (stored_status === 'archived') return { ...body, status: 'archived', approval: null };
+    if (stored_status !== 'active') return { ...body, status: 'proposed', approval: null, invalid_signature: false };
+    const approval = verifier.verify(skill_payload(body), signature);
+    return approval ? { ...body, status: 'active', approval } : { ...body, status: 'proposed', approval: null, invalid_signature: true };
+};
 
 const skill_nodes = async (manager: project_memory, project_id: string): Promise<HydroNode[]> => {
     const project = manager.getProject(project_id);
@@ -111,16 +158,22 @@ const skill_nodes = async (manager: project_memory, project_id: string): Promise
         .filter((node) => node.metadata.project_id === project_id && node.metadata.project_event_kind === 'skill');
 };
 
+const stored_skills = async (manager: project_memory, project_id: string): Promise<stored_skill[]> =>
+    (await skill_nodes(manager, project_id)).map((node) => parse_skill(node.metadata, node.id, node.temporal.recorded_at));
+
+const newer = (left: project_skill_body, right: project_skill_body): boolean =>
+    left.version > right.version || left.version === right.version && left.updated_at > right.updated_at;
+
 export const list_project_skills = async (
     manager: project_memory, project_id: string, statuses: ReadonlySet<project_skill_status>,
 ): Promise<project_skill[]> => {
-    const latest = new Map<string, project_skill>();
-    for (const node of await skill_nodes(manager, project_id)) {
-        const skill = from_node(node);
+    const latest = new Map<string, stored_skill>();
+    for (const skill of await stored_skills(manager, project_id)) {
         const prior = latest.get(skill.skill_id);
-        if (!prior || skill.version > prior.version || skill.version === prior.version && skill.updated_at > prior.updated_at) latest.set(skill.skill_id, skill);
+        if (!prior || newer(skill, prior)) latest.set(skill.skill_id, skill);
     }
     return [...latest.values()]
+        .map((skill) => trust_skill(skill, manager.approval_verifier))
         .filter((skill) => statuses.has(skill.status))
         .sort((left, right) => left.name.localeCompare(right.name));
 };
@@ -128,9 +181,41 @@ export const list_project_skills = async (
 export const get_project_skill = async (manager: project_memory, project_id: string, skill_id: string): Promise<project_skill | null> =>
     (await list_project_skills(manager, project_id, every_skill_status)).find((skill) => skill.skill_id === skill_id) ?? null;
 
-const write_skill_version = async (
-    manager: project_memory, project_id: string, input: project_skill_input, status: Exclude<project_skill_status, 'archived'>,
+const last_approved_skill = async (manager: project_memory, project_id: string, skill_id: string): Promise<active_project_skill | null> => {
+    let found: active_project_skill | null = null;
+    for (const stored of await stored_skills(manager, project_id)) {
+        if (stored.skill_id !== skill_id || stored.stored_status !== 'active' || found && !newer(stored, found)) continue;
+        const skill = trust_skill(stored, manager.approval_verifier);
+        if (skill.status === 'active') found = skill;
+    }
+    return found;
+};
+
+type skill_version = Omit<project_skill_body, 'node_id' | 'updated_at'>;
+
+const skill_metadata = (skill: skill_version, status: project_skill_status, signature: stored_signature | null): Record<string, unknown> => ({
+    skill_id: skill.skill_id, skill_name: skill.name, skill_description: skill.description, skill_version: skill.version, skill_status: status,
+    skill_triggers: skill.triggers, skill_instructions: skill.instructions, skill_validation: skill.validation, skill_resources: skill.resources,
+    skill_agent_ids: skill.agent_ids, skill_visibility: skill.visibility, skill_created_at: skill.created_at,
+    ...signature ? { skill_approval: signature } : {},
+});
+
+const write_skill = async (
+    manager: project_memory, skill: skill_version, status: project_skill_status, signature: stored_signature | null,
+    event: { at: number; source_type: string; source_id: string; text: string },
 ): Promise<project_skill> => {
+    await manager.ingestProjectEvent(skill.project_id, {
+        kind: 'skill', topic: skill.skill_id, text: event.text, at: event.at, subjective: true, replace_current: true,
+        ...status === 'archived' ? { status: 'stale' as const } : {},
+        source_type: event.source_type, source_id: event.source_id, owner: skill.owner ?? undefined,
+        metadata: skill_metadata(skill, status, signature),
+    });
+    const written = await get_project_skill(manager, skill.project_id, skill.skill_id);
+    if (!written || written.version !== skill.version) throw new Error(`skill ${skill.skill_id} was not persisted`);
+    return written;
+};
+
+export const create_project_skill = async (manager: project_memory, project_id: string, input: project_skill_input): Promise<project_skill> => {
     const name = input.name.trim();
     const description = input.description.trim();
     if (!name) throw new Error('skill name is required');
@@ -138,82 +223,70 @@ const write_skill_version = async (
     const skill_id = input.skill_id?.trim() || `skill:${hash_canonical([project_id, name]).slice(0, 24)}`;
     const prior = await get_project_skill(manager, project_id, skill_id);
     if (prior?.status === 'archived') throw new Error(`skill ${skill_id} is archived and cannot be versioned`);
-    const version = (prior?.version ?? 0) + 1;
     const at = input.at ?? Date.now();
-    const triggers = clean(input.triggers, 'skill triggers');
     const instructions = clean(input.instructions, 'skill instructions');
-    const validation = [...new Set((input.validation ?? []).map((value) => value.trim()).filter(Boolean))];
-    const skill_resources = (input.resources ?? []).map((resource) => ({ ...resource, path: resource.path.trim() })).filter((resource) => resource.path);
-    const agent_ids = [...new Set((input.agent_ids ?? []).map((value) => value.trim()).filter(Boolean))];
-    await manager.ingestProjectEvent(project_id, {
-        kind: 'skill', topic: skill_id, text: skill_event_text(name, description, instructions),
-        at, subjective: true, replace_current: true, source_type: input.source_type ?? 'skill_library', source_id: input.source_id ?? input.owner ?? 'project-skill', owner: input.owner,
-        metadata: {
-            skill_id, skill_name: name, skill_description: description, skill_version: version, skill_status: status,
-            skill_triggers: triggers, skill_instructions: instructions, skill_validation: validation, skill_resources,
-            skill_agent_ids: agent_ids, skill_visibility: input.visibility ?? prior?.visibility ?? 'project',
-            skill_created_at: prior?.created_at ?? at,
+    return write_skill(manager, {
+        skill_id, project_id, name, description, version: (prior?.version ?? 0) + 1,
+        triggers: clean(input.triggers, 'skill triggers'), instructions, validation: unique(input.validation ?? []),
+        resources: (input.resources ?? []).map((resource) => ({ ...resource, path: resource.path.trim() })).filter((resource) => resource.path),
+        agent_ids: unique(input.agent_ids ?? []), visibility: input.visibility ?? prior?.visibility ?? 'project',
+        owner: input.owner ?? null, created_at: prior?.created_at ?? at,
+    }, 'proposed', null, {
+        at, source_type: input.source_type ?? 'skill_library', source_id: input.source_id ?? input.owner ?? 'project-skill',
+        text: skill_event_text(name, description, instructions),
+    });
+};
+
+const review_content = (skill: project_skill_body): Array<readonly [string, unknown]> => [
+    ['name', skill.name], ['description', skill.description], ['triggers', skill.triggers], ['instructions', skill.instructions],
+    ['validation', skill.validation], ['resources', skill.resources], ['visibility', skill.visibility],
+    ['agents', skill.agent_ids.length ? skill.agent_ids : 'every agent of the project'],
+];
+
+// Plans the signed next version of a skill. Reading and planning run outside the write queue; the
+// commit re-reads the skill in its turn and refuses when anything wrote a version since the plan.
+export const plan_skill_change = async (
+    manager: project_memory, project_id: string, change: skill_approval_change, at = Date.now(),
+): Promise<approval_plan<active_project_skill>> => {
+    const prior = await get_project_skill(manager, project_id, change.skill_id);
+    if (!prior || prior.status === 'archived') throw new Error(`skill ${change.skill_id} was not found in project ${project_id}`);
+    if (change.op === 'bind' && prior.status !== 'active') throw new Error(`active skill ${change.skill_id} was not found in project ${project_id}`);
+    const { node_id: _node_id, updated_at: _updated_at, status: _status, approval: _approval, ...base } = prior;
+    const planned: skill_version = { ...base, version: prior.version + 1, agent_ids: change.op === 'bind' ? unique(change.agent_ids) : prior.agent_ids };
+    const persisted = parse_skill(JSON.parse(JSON.stringify({ ...skill_metadata(planned, 'active', null), project_id })) as Record<string, unknown>, '', at);
+    const payload = skill_payload(persisted);
+    if (prior.status === 'active' && same_approval(prior.approval.payload, payload)) return { unchanged: prior };
+    const previous = await last_approved_skill(manager, project_id, change.skill_id);
+    const content = review_content(persisted);
+    return {
+        request: {
+            payload,
+            review: {
+                title: `${change.op === 'bind' ? 'Bind' : 'Approve'} skill ${persisted.name} v${persisted.version} (${persisted.skill_id})`,
+                content, previous_version: previous?.version ?? null,
+                changed: previous ? changed_fields(Object.fromEntries(review_content(previous)), Object.fromEntries(content)) : [],
+            },
         },
-    });
-    const created = await get_project_skill(manager, project_id, skill_id);
-    if (!created || created.version !== version) throw new Error(`skill ${skill_id} was not persisted`);
-    await manager.registerAsset(project_id, {
-        asset_id: `asset:skill:${skill_id}`, type: 'skill', name, description, owner_id: input.owner ?? prior?.owner ?? 'project',
-        source_type: input.source_type ?? 'skill_library', source_ref: input.source_id ?? null,
-        content_ref: `longmemory://project/${encodeURIComponent(project_id)}/asset/${encodeURIComponent(`asset:skill:${skill_id}`)}`,
-        status: asset_status_for[status], visibility: input.visibility ?? prior?.visibility ?? 'project', confidence: 1,
-        labels: triggers, payload: { skill_id, triggers, instructions, validation, resources: skill_resources }, at,
-        bindings: agent_ids.map((agent_id) => ({
-            target_type: 'agent', target_id: agent_id, injection_mode: 'direct', priority: 0.9,
-            required: false, enabled: true, created_by: input.owner ?? 'project',
-        })),
-        metadata: { skill_version: version },
-    });
-    return created;
-};
-
-export const create_project_skill = (manager: project_memory, project_id: string, input: project_skill_input): Promise<project_skill> =>
-    write_skill_version(manager, project_id, input, 'proposed');
-
-export const bind_project_skill = async (manager: project_memory, project_id: string, skill_id: string, agent_ids: string[], at = Date.now()): Promise<project_skill> => {
-    const skill = await get_project_skill(manager, project_id, skill_id);
-    if (!skill || skill.status !== 'active') throw new Error(`active skill ${skill_id} was not found in project ${project_id}`);
-    return write_skill_version(manager, project_id, { ...skill, owner: skill.owner ?? undefined, agent_ids, at }, 'active');
-};
-
-export const approve_project_skill = async (
-    manager: project_memory, project_id: string, skill_id: string, reviewed_version: number, at = Date.now(),
-): Promise<project_skill> => {
-    const skill = await get_project_skill(manager, project_id, skill_id);
-    if (!skill || skill.status !== 'proposed') throw new Error(`proposed skill ${skill_id} was not found in project ${project_id}`);
-    if (skill.version !== reviewed_version) throw new Error(`skill ${skill_id} changed to v${skill.version} after v${reviewed_version} was reviewed`);
-    return write_skill_version(manager, project_id, { ...skill, owner: skill.owner ?? undefined, at }, 'active');
+        commit: async (signature) => {
+            const latest = await get_project_skill(manager, project_id, change.skill_id);
+            if (latest?.node_id !== prior.node_id) throw new Error(`skill ${change.skill_id} changed during the review; run the command again`);
+            if (!manager.approval_verifier.verify(payload, signature)) throw new Error('the signature does not verify against the installed approval key');
+            const written = await write_skill(manager, planned, 'active', signature, {
+                at, source_type: 'operator_approval', source_id: signature.key_id, text: skill_event_text(planned.name, planned.description, planned.instructions),
+            });
+            if (written.status !== 'active') throw new Error(`skill ${change.skill_id} did not read back as approved`);
+            return written;
+        },
+    };
 };
 
 export const archive_project_skill = async (manager: project_memory, project_id: string, skill_id: string, at = Date.now()): Promise<project_skill> => {
     const skill = await get_project_skill(manager, project_id, skill_id);
     if (!skill) throw new Error(`skill ${skill_id} was not found in project ${project_id}`);
-    await manager.ingestProjectEvent(project_id, {
-        kind: 'skill', topic: skill_id, text: `${skill.name}\n\nArchived skill: ${skill.description}`, at, subjective: true,
-        replace_current: true, status: 'stale', source_type: 'skill_library', owner: skill.owner ?? undefined,
-        metadata: {
-            skill_id, skill_name: skill.name, skill_description: skill.description, skill_version: skill.version + 1,
-            skill_status: 'archived', skill_triggers: skill.triggers, skill_instructions: skill.instructions,
-            skill_validation: skill.validation, skill_resources: skill.resources, skill_agent_ids: [],
-            skill_visibility: skill.visibility, skill_created_at: skill.created_at,
-        },
+    const { node_id: _node_id, updated_at: _updated_at, status: _status, approval: _approval, ...base } = skill;
+    return write_skill(manager, { ...base, version: skill.version + 1, agent_ids: [] }, 'archived', null, {
+        at, source_type: 'skill_library', source_id: skill.owner ?? 'project-skill', text: `${skill.name}\n\nArchived skill: ${skill.description}`,
     });
-    const archived = await get_project_skill(manager, project_id, skill_id) as project_skill;
-    const asset_id = `asset:skill:${skill_id}`;
-    const asset = await manager.getAsset(project_id, asset_id);
-    if (asset) await manager.governAsset(project_id, asset_id, { status: 'archived', bindings: [], at });
-    else await manager.registerAsset(project_id, {
-        asset_id, type: 'skill', name: archived.name, description: archived.description, owner_id: archived.owner ?? 'project',
-        source_type: 'skill_library', content_ref: `longmemory://project/${encodeURIComponent(project_id)}/asset/${encodeURIComponent(asset_id)}`,
-        status: 'archived', visibility: archived.visibility, confidence: 1, labels: archived.triggers,
-        payload: { skill_id, triggers: archived.triggers, instructions: archived.instructions, validation: archived.validation, resources: archived.resources }, at,
-    });
-    return archived;
 };
 
 export const match_project_skills = async (manager: project_memory, project_id: string, query: string, agent_id?: string, limit = 5): Promise<project_skill_match[]> => {

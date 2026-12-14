@@ -18,7 +18,7 @@ import { public_permission } from '../connectors/permission.js';
 import type { HydrographImportPlan } from '../connectors/source_event.js';
 import { createMemory } from '../create_memory.js';
 import { secret_rule_table_data } from './secret_rules.generated.js';
-import { assert_no_secrets, scan_for_secrets, SecretDetectedError } from './secret_scan.js';
+import { assert_no_secrets, scan_for_secrets, scannable_texts, SecretDetectedError } from './secret_scan.js';
 
 // Fake secrets are built at run time from a seeded PRNG so no token shape sits in the source.
 const prng = (seed: number) => () => {
@@ -222,6 +222,12 @@ test('ordinary engineering notes about tokens, passwords, secrets and keys are s
     for (const note of ENGINEERING_NOTES) assert.deepEqual(scan_for_secrets(note), [], note);
 });
 
+test('a quoted secret is found in raw string leaves that JSON would escape', () => {
+    const value = `password = "${random_chars('quoted', ALNUM, 6)}7!x"`;
+    assert.deepEqual(scan_for_secrets(value), ['chat-credential-assignment']);
+    assert.ok(scannable_texts({ nested: { value } }).flatMap(scan_for_secrets).includes('chat-credential-assignment'));
+});
+
 test('the error names rule ids and never the value', () => {
     const token = `ghp_${random_chars('error', ALNUM, 36)}`;
     assert.throws(() => assert_no_secrets('fine', token), (error) =>
@@ -240,6 +246,7 @@ test('ingest refuses a secret before embedding and stores nothing', async () => 
     const token = `ghp_${random_chars('ingest', ALNUM, 36)}`;
     await assert.rejects(memory.ingest({ user_id: 'default', text: `deploy with ${token}` }), { name: 'SecretDetectedError', message: 'secret detected (github-pat)' });
     await assert.rejects(memory.ingest({ user_id: 'default', text: 'harmless', metadata: { note: token } }), { message: 'secret detected (github-pat)' });
+    await assert.rejects(memory.ingest({ user_id: 'default', text: 'harmless', source_ref: `https://x:${token}@git.example.test` }), { message: 'secret detected (github-pat)' });
     assert.equal((await memory.getStats()).nodes, before);
     assert.equal(calls.length, 0);
     await memory.close();

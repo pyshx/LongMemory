@@ -45,7 +45,7 @@ export const chat_secret_rules: readonly secret_rule[] = [
     },
     {
         id: 'chat-credential-assignment',
-        regex: { source: String.raw`(?:password|secret|token|api_key) ?[=:] ?(?=[^\s'"<>]*[^\sA-Za-z'"<>])([^\s'"<>]{8,})`, flags: 'i' },
+        regex: { source: String.raw`(?:password|secret|token|api_key) ?[=:] ?["']?(?=[^\s'"<>]*[^\sA-Za-z'"<>])([^\s'"<>]{8,})`, flags: 'i' },
         keywords: ['password', 'secret', 'token', 'api_key'],
         allowlists: [],
     },
@@ -117,9 +117,17 @@ export class SecretDetectedError extends Error {
     }
 }
 
+// Raw string leaves keep quotes and newlines that JSON would escape; the JSON keeps key and value adjacent.
 // Embedding vectors are numbers and never secrets; plans may carry bigint values JSON cannot encode.
-export const scannable_json = (value: unknown): string =>
-    JSON.stringify(value, (key, v: unknown) => (key === 'vector' ? undefined : typeof v === 'bigint' ? v.toString() : v)) ?? '';
+export const scannable_texts = (value: unknown): string[] => {
+    const leaves: string[] = [];
+    const json = JSON.stringify(value, (key, v: unknown) => {
+        if (key === 'vector') return undefined;
+        if (typeof v === 'string') leaves.push(v);
+        return typeof v === 'bigint' ? v.toString() : v;
+    });
+    return json === undefined ? leaves : [...leaves, json];
+};
 
 export const assert_no_secrets = (...texts: string[]): void => {
     const ids = [...new Set(texts.flatMap(scan_for_secrets))];

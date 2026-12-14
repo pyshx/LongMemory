@@ -788,6 +788,7 @@ export function create_memory(config: memory_config = {}): long_memory {
         },
         async embedImportContent(content) {
             assert_importable();
+            assert_no_secrets(content);
             return embed_import_content(content);
         },
         async runDecay(params = {}) {

@@ -17,6 +17,7 @@ import test from 'node:test';
 import { public_permission } from '../connectors/permission.js';
 import type { HydrographImportPlan } from '../connectors/source_event.js';
 import { createMemory } from '../create_memory.js';
+import { project_memory } from '../project/project_memory.js';
 import { secret_rule_table_data } from './secret_rules.generated.js';
 import { assert_no_secrets, scan_for_secrets, scannable_texts, SecretDetectedError } from './secret_scan.js';
 
@@ -188,7 +189,8 @@ test('a credential assignment in chat is reported, prose after a colon is not', 
     for (const text of [`password=${value}`, `api_key: ${value}`, `TOKEN:${value}`, `secret = ${value}`, `DB_PASSWORD=${value}`]) {
         assert.ok(scan_for_secrets(text).includes('chat-credential-assignment'), text);
     }
-    for (const text of ['Password: rotated every 90 days', 'secret: kubernetes', 'token: refreshTokenExpiry', 'password: <redacted>', 'project:h-skill-secret:skills:deploy-1', 'asset:lane-token:v2/2026-12-15']) {
+    for (const text of ['Password: rotated every 90 days', 'secret: kubernetes', 'token: refreshTokenExpiry', 'password: <redacted>', 'project:h-skill-secret:skills:deploy-1', 'asset:lane-token:v2/2026-12-15',
+        'password: process.env.DB_PASSWORD', 'secret=v2/payments/stripe', 'password=[REDACTED]', 'token: ${GITHUB_TOKEN}', 'api_key=%API_KEY%']) {
         assert.deepEqual(scan_for_secrets(text), [], text);
     }
 });
@@ -270,5 +272,16 @@ test('applyImportPlan refuses a secret in node metadata before embedding', async
     await assert.rejects(memory.applyImportPlan(plan), { message: 'secret detected (github-pat)' });
     assert.equal((await memory.explain('test:n')).node, null);
     assert.equal(calls.length, 0);
+    await memory.close();
+});
+
+test('project writes refuse a secret before embedding it', async () => {
+    const { memory, calls } = counting_memory();
+    const project = new project_memory({ project_id: 'p', tenant_id: 'default', name: 'p', memory });
+    await project.createProject({ tenant_id: 'default', project_id: 'p', name: 'p' });
+    const token = `ghp_${random_chars('project', ALNUM, 36)}`;
+    await assert.rejects(project.ingestProjectEvent('p', { kind: 'decision', text: `use ${token} for the deploy`, topic: 'deploy' }), { message: 'secret detected (github-pat)' });
+    await assert.rejects(project.createSkill('p', { name: 'Deploy', description: 'Deploy the stack', triggers: ['deploy'], instructions: [`use ${token}`] }), { message: 'secret detected (github-pat)' });
+    assert.ok(calls.every((text) => !text.includes(token)));
     await memory.close();
 });

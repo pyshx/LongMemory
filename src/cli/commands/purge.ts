@@ -41,7 +41,7 @@ export const purge_command: cli_command = async (context) => {
         throw new cli_error('database_busy', error.message, exit_codes.conflict, { db_path: context.db_path }, 'Stop the MCP server or other LongMemory command using this database, then retry.');
     }
     const audit_path = flag(context, 'audit') ?? `${context.db_path}.mcp-audit.jsonl`;
-    const needles = [...report.node_ids, selector.kind === 'id' ? selector.id : selector.kind === 'project' ? selector.project_id : selector.text];
+    const needles = [...report.node_ids, selector.kind === 'id' ? selector.id : selector.kind === 'project' ? `"project_id":${JSON.stringify(selector.project_id)}` : selector.text];
     const removed_lines = context.dry_run ? 0 : purge_audit_file(audit_path, needles);
     const result = { ok: true, dry_run: context.dry_run, selector, node_ids: report.node_ids, counts: report.counts, audit: { path: audit_path, removed_lines } };
     emit(context, result, () => panel(`${report.node_ids.length} memories ${context.dry_run ? 'would be purged' : 'purged'}`, context.colors, {

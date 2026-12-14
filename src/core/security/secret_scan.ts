@@ -45,7 +45,7 @@ export const chat_secret_rules: readonly secret_rule[] = [
     },
     {
         id: 'chat-credential-assignment',
-        regex: { source: String.raw`(?<![A-Za-z0-9:/.-])(?:password|secret|token|api_key) ?[=:] ?["']?(?=[^\s'"<>]*[^\sA-Za-z'"<>])([^\s'"<>]{8,})`, flags: 'i' },
+        regex: { source: String.raw`(?<![A-Za-z0-9:/.-])(?:password|secret|token|api_key) ?[=:] ?["']?(?![[$%{]|[A-Za-z_]\w*(?:\.\w+)+(?![^\s'"<>])|[\w-]+(?:\/[\w-]+)+(?![^\s'"<>]))(?=[^\s'"<>]*[^\sA-Za-z'"<>])([^\s'"<>]{8,})`, flags: 'i' },
         keywords: ['password', 'secret', 'token', 'api_key'],
         allowlists: [],
     },

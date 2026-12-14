@@ -32,9 +32,9 @@ export type mcp_audit_entry = {
     error: string | null;
 };
 
-function withhold_error_holding_secret(error: string | null): string | null {
-    const ids = error ? scan_for_secrets(error) : [];
-    return ids.length ? `error withheld: ${new SecretDetectedError(ids).message}` : error;
+function withhold_value_holding_secret(value: string): string {
+    const ids = scan_for_secrets(value);
+    return ids.length ? `withheld: ${new SecretDetectedError(ids).message}` : value;
 }
 
 export class mcp_audit_log {
@@ -45,7 +45,10 @@ export class mcp_audit_log {
     record(entry: Omit<mcp_audit_entry, 'id' | 'duration_ms'>): mcp_audit_entry {
         const value: mcp_audit_entry = {
             ...entry,
-            error: withhold_error_holding_secret(entry.error),
+            user_id: withhold_value_holding_secret(entry.user_id),
+            project_id: entry.project_id && withhold_value_holding_secret(entry.project_id),
+            space: withhold_value_holding_secret(entry.space),
+            error: entry.error && withhold_value_holding_secret(entry.error),
             id: `mcp-audit:${entry.started_at}:${this.values.length + 1}`,
             duration_ms: Math.max(0, entry.completed_at - entry.started_at),
         };

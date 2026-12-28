@@ -51,6 +51,21 @@ function sketch_kind(state: string): string {
     return String((JSON.parse(state) as { kind?: string }).kind ?? 'unknown');
 }
 
+// SQLite does not apply busy_timeout to this switch, so opening a new database twice at once fails without a retry.
+const enable_wal = (database: Database.Database): void => {
+    const deadline = Date.now() + 5000;
+    while (true) {
+        try {
+            database.pragma('journal_mode = WAL');
+            return;
+        } catch (error) {
+            const busy = error instanceof Error && 'code' in error && String(error.code).startsWith('SQLITE_BUSY');
+            if (!busy || Date.now() >= deadline) throw error;
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+        }
+    }
+};
+
 export class SqliteStore implements MemoryStore {
     readonly kind: StoreKind = 'sqlite';
     readonly tenant_id: string;
@@ -79,7 +94,7 @@ export class SqliteStore implements MemoryStore {
         this.database.pragma('busy_timeout = 5000');
         if (!(options.readonly ?? false)) {
             if (private_file) {
-                this.database.pragma('journal_mode = WAL');
+                enable_wal(this.database);
                 secure_sqlite_sidecars(path);
             }
             this.database.pragma('synchronous = NORMAL');
@@ -91,8 +106,9 @@ export class SqliteStore implements MemoryStore {
             : this.check_integrity();
     }
 
+    // Takes the write lock first. SQLite cannot wait for a lock once a transaction has read.
     transaction<T>(operation: () => T): T {
-        return this.database.transaction(operation)();
+        return this.database.transaction(operation).immediate();
     }
 
     private prepare(sql: string): Database.Statement {

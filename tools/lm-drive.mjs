@@ -2,7 +2,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -10,6 +10,7 @@ const USAGE = 'usage: node tools/lm-drive.mjs <scenario.json> [--out <transcript
 const TOOL_DIR = dirname(fileURLToPath(import.meta.url));
 const PROFILE = join(TOOL_DIR, 'lm-sandbox.sb');
 const ENVELOPE = join(TOOL_DIR, '..', 'dist', 'core', 'security', 'envelope.js');
+const RESOLVER = join(TOOL_DIR, '..', 'dist', 'core', 'project', 'cwd_project.js');
 const MCP_TIMEOUT_MS = 30_000;
 
 function parse_args(argv) {
@@ -328,13 +329,14 @@ async function main() {
         return 2;
     }
     const cli = join(opts.root, 'dist', 'cli', 'index.js');
-    for (const built of [cli, ENVELOPE]) {
+    for (const built of [cli, ENVELOPE, RESOLVER]) {
         if (!existsSync(built)) {
             console.error(`${built} not found; run pnpm build`);
             return 2;
         }
     }
     ({ parse_enveloped_json } = await import(pathToFileURL(ENVELOPE).href));
+    const { detect_cwd_project } = await import(pathToFileURL(RESOLVER).href);
     let lane;
     let steps;
     let vars;
@@ -346,7 +348,7 @@ async function main() {
         mkdirSync(tmp);
         lane = { dir, db: join(dir, 'lane.db'), tmp, home, real_home: realpathSync(userInfo().homedir) };
         // The MCP child runs with --project current, which names the project after the lane folder.
-        const project = basename(lane.dir).toLowerCase().replace(/[^a-z0-9._-]+/g, '-') || 'current';
+        const project = detect_cwd_project(lane.dir).project_id;
         vars = { LANE: lane.dir, DB: lane.db, HOME: lane.home, REAL_HOME: lane.real_home, CLI: cli, ROOT: opts.root, TOOLS: TOOL_DIR, PROJECT: project };
         const scenario = load_scenario(opts.scenario, vars);
         steps = scenario.steps;

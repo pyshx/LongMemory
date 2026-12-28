@@ -18,7 +18,7 @@ import { createMemory as create_memory } from '../../../core/create_memory.js';
 import { project_memory } from '../../../core/project/project_memory.js';
 import { default_connector_registry } from '../../../connectors/registry.js';
 import { remote_transcription } from '../../../connectors/extraction/content_extractor.js';
-import { detect_cwd_project } from '../../context/cwd_project.js';
+import { detect_cwd_project } from '../../../core/project/cwd_project.js';
 import { load_local_config } from '../../context/config_loader.js';
 import type { cli_command } from '../../context/cli_context.js';
 import { command_flags, has, positional, require_value, with_project } from '../../context/cli_context.js';

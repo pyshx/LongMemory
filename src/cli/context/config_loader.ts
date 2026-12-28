@@ -16,7 +16,7 @@
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, normalize, resolve } from 'node:path';
 import { ensure_private_dir, ensure_private_file } from '../../core/security/private_files.js';
-import { detect_cwd_project } from './cwd_project.js';
+import { detect_cwd_project } from '../../core/project/cwd_project.js';
 
 export type cli_value = string | boolean | string[];
 export type parsed_cli = { command: string; flags: Map<string, cli_value>; positionals: string[] };

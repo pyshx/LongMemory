@@ -145,7 +145,7 @@ export class WorldGraph {
     create_world(input: WorldInput, options: { defer_hash?: boolean } = {}): World {
         const at = input.at ?? this.now;
         const world: World = {
-            id: `world:${hash_canonical([slug(input.name), input.parent_world_id ?? null, at]).slice(0, 16)}`,
+            id: input.id ?? `world:${hash_canonical([slug(input.name), input.parent_world_id ?? null, at]).slice(0, 16)}`,
             name: input.name,
             parent_world_id: input.parent_world_id ?? null,
             scope_path: input.scope_path ?? [slug(input.name)],

@@ -38,6 +38,10 @@ the end of this file for historical context.
   folder itself, so it changed the project between the first and second run, and
   one in the home folder merged every folder below it into one project.
 - MCP resource URIs decode the project ID, so IDs with a slash work.
+- Sessions that were open before a project existed now all save into that one
+  project. Each used to create its own copy, and recall read only the first.
+- A session no longer hides memories that another session imported after it
+  opened.
 
 ### Sessions that open or save at the same moment
 

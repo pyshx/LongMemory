@@ -36,6 +36,11 @@ const common_dir_of = (git_dir: string): string => {
 
 const is_git_dir = (path: string) => existsSync(resolve(path, 'HEAD')) && (existsSync(resolve(path, 'objects')) || existsSync(resolve(path, 'commondir')));
 
+// git sets core.worktree for every submodule, and moves it to config.worktree when the submodule has
+// settings per worktree. Other repositories rarely have it.
+const names_its_checkout = (git_dir: string) => ['config', 'config.worktree'].some((file) =>
+    /^[ \t]*\[core\][^\n]*(?:\n(?![ \t]*\[)[^\n]*)*?\n[ \t]*worktree[ \t]*=/im.test(read_small_file(resolve(git_dir, file)) ?? ''));
+
 // git keeps a submodule's git directory in modules/ of the repository that contains it, and nests
 // them. The outermost one is the repository the user cloned.
 const containing_git_dir = (git_dir: string): string => {
@@ -54,12 +59,10 @@ export function git_common_dir(git_root: string): string {
     const entry = resolve(git_root, '.git');
     const pointer = read_small_file(entry)?.match(/^gitdir: (.+?)\r?\n?$/)?.[1];
     if (!pointer) return common_dir_of(entry);
-    const git_dir = resolve(git_root, pointer);
-    const common_dir = common_dir_of(git_dir);
-    // A linked worktree of an ordinary repository. The folders above it may hold files made to look
-    // like a git directory, so only a submodule is looked up in them.
-    if (common_dir !== git_dir && basename(common_dir) === '.git') return common_dir;
-    return common_dir_of(containing_git_dir(common_dir));
+    const common_dir = common_dir_of(resolve(git_root, pointer));
+    // The folders above may hold tracked files made to look like a git directory, so only a submodule
+    // is looked up in them.
+    return names_its_checkout(common_dir) ? common_dir_of(containing_git_dir(common_dir)) : common_dir;
 }
 
 const url_line = /^\s*url\s*=\s*(?:"([^"\\]*)"|([^\s"#;\\]+))\s*(?:[#;].*)?$/i;

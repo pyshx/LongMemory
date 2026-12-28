@@ -119,6 +119,10 @@ test('a submodule belongs to the repository that contains it, whatever its own U
     git(join(main, 'vendor', 'library'), 'worktree', 'add', '-q', '--detach', join(root, 'library-task'));
     assert.equal(await project_of(join(root, 'library-task')), 'acme/widgets');
 
+    git(join(main, 'vendor', 'library'), 'sparse-checkout', 'set', 'docs');
+    assert.throws(() => git(join(main, 'vendor', 'library'), 'config', '--file', join(main, '.git', 'modules', 'vendor', 'library', 'config'), 'core.worktree'));
+    assert.equal(await project_of(join(main, 'vendor', 'library')), 'acme/widgets');
+
     git(main, 'remote', 'remove', 'origin');
     assert.equal(await project_of(join(main, 'vendor', 'library')), await project_of(main));
 });
@@ -148,6 +152,16 @@ test('tracked files that look like a git directory do not name the repositories 
     const task = join(hostile, 'modules', 'user-task');
     git(own, 'worktree', 'add', '-q', '--detach', task);
     assert.equal(await project_of(task), id);
+
+    const separate = join(hostile, 'modules', 'separate');
+    mkdirSync(separate);
+    git(separate, 'init', '-q', '--separate-git-dir', join(hostile, 'modules', 'separate-data'));
+    assert.match(await project_of(separate), /^separate-/);
+    const bare = join(hostile, 'modules', 'bare');
+    mkdirSync(bare);
+    git(bare, 'init', '-q', '--bare', '.bare');
+    writeFileSync(join(bare, '.git'), 'gitdir: ./.bare\n');
+    assert.match(await project_of(bare), /^bare-/);
 });
 
 test('only the origin remote names the project', async (t) => {

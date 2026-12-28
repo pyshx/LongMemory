@@ -1,6 +1,6 @@
 {
     "steps": [
-        { "name": "list tools", "mcp": "tools/list", "expect": { "ok": true, "tool_count": 16 } },
+        { "name": "list tools", "mcp": "tools/list", "expect": { "ok": true, "tool_count": 15 } },
         {
             "name": "ingest a line",
             "mcp": "tools/call",

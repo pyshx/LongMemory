@@ -104,7 +104,7 @@ test('resolves project ids from flag, env, config, then cwd', () => {
     assert.equal(resolve_proxy_project_id({ flag_project_id: 'flag', env: { LONGMEMORY_PROJECT_ID: 'env' }, config_project_id: 'config', cwd: '/work/My Repo' }), 'flag');
     assert.equal(resolve_proxy_project_id({ flag_project_id: undefined, env: { LONGMEMORY_PROJECT_ID: 'env' }, config_project_id: 'config', cwd: '/work/My Repo' }), 'env');
     assert.equal(resolve_proxy_project_id({ flag_project_id: undefined, env: {}, config_project_id: 'config', cwd: '/work/My Repo' }), 'config');
-    assert.equal(resolve_proxy_project_id({ flag_project_id: undefined, env: { LONGMEMORY_PROJECT_ID: 'current' }, config_project_id: 'config', cwd: '/work/My Repo' }), 'my-repo');
+    assert.match(resolve_proxy_project_id({ flag_project_id: undefined, env: { LONGMEMORY_PROJECT_ID: 'current' }, config_project_id: 'config', cwd: '/work/My Repo' }), /^my-repo-[0-9a-f]{12}$/);
 });
 
 test('sends the bearer token, omits the space header when null, and forwards tools', async () => {

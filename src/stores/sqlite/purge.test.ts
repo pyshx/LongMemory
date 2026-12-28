@@ -189,6 +189,26 @@ for (const needle of ['memory', 'default', 'tasks']) {
     });
 }
 
+test('purge --match keeps a world that still has children when its own row does not list them', async () => {
+    const db_path = join(root, `world-${seq += 1}.db`);
+    const memory = create_memory({ store: 'sqlite', db_path });
+    const world = (key: string, name: string, parent_key: string | null) => ({ key, name, parent_key, zone: 'mixed' as const, contracts: {}, metadata: {}, created_at: 1000 });
+    await memory.applyImportPlan({
+        connector_id: 'test', source_type: 'test', sync_item_id: 'plan', recorded_at: 1000, checksum: 'plan',
+        worlds_to_create: [world('parent', 'Qzparent7', null), world('child', 'Runbooks', 'parent')],
+        nodes_to_create: [], edges_to_create: [], entities_to_resolve: [], grounding_refs: [], contracts: [], provenance: [],
+        deletion_or_supersession_actions: [], warnings: [],
+    });
+    await memory.close();
+    const db = new Database(db_path);
+    db.exec(`UPDATE worlds SET world_json = json_set(world_json, '$.child_world_ids', json('[]'))`);
+    db.close();
+    assert.ok(rows_holding(db_path, 'qzparent7').includes('worlds'));
+    const worlds_before = rows_in(db_path, 'worlds');
+    purge_database(db_path, { kind: 'match', text: 'qzparent7' });
+    assert.equal(rows_in(db_path, 'worlds'), worlds_before);
+});
+
 test('purge --project removes the worlds of that project', async () => {
     const cwd = mkdtempSync(join(root, 'project-'));
     const db_path = join(cwd, 'memory.db');

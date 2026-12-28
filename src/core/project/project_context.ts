@@ -177,3 +177,25 @@ export async function get_project_context_packet(memory: long_memory, project: P
     packet.debug_trace.within_budget = used <= token_budget;
     return packet;
 }
+
+// Adds what the linked projects hold after the project's own entries. The linked packet was built for
+// the tokens the project left free. Its conflicts stay out: they can only be settled in their own project.
+export function add_linked_context(packet: project_context_packet, linked: project_context_packet, own_texts: ReadonlySet<string>): project_context_packet {
+    if (!linked.debug_trace.within_budget) return packet;
+    const memories = linked.retrieved_memories.filter((item) => !own_texts.has(item.node.content.raw));
+    const kept = new Set(memories.map((item) => item.node.id));
+    return {
+        ...packet,
+        current_goal: packet.current_goal ?? linked.current_goal,
+        hard_constraints: [...packet.hard_constraints, ...linked.hard_constraints],
+        relevant_architecture: [...packet.relevant_architecture, ...linked.relevant_architecture],
+        relevant_files: [...packet.relevant_files, ...linked.relevant_files.filter((file) => kept.has(file.memory_id))],
+        active_decisions: [...packet.active_decisions, ...linked.active_decisions],
+        open_tasks: [...packet.open_tasks, ...linked.open_tasks],
+        known_failures: [...packet.known_failures, ...linked.known_failures],
+        retrieved_memories: [...packet.retrieved_memories, ...memories],
+        citations: [...packet.citations, ...linked.citations.filter((citation) => kept.has(citation.memory_id))],
+        suggested_next_steps: [...packet.suggested_next_steps, ...linked.suggested_next_steps],
+        debug_trace: { ...packet.debug_trace, tokens_used: Number(packet.debug_trace.tokens_used) + Number(linked.debug_trace.tokens_used) },
+    };
+}

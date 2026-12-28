@@ -19,6 +19,7 @@ import { recall_permission, resolve_project } from '../security/permissions.js';
 import { includes_vectors, run_audited_tool } from './common.js';
 import { empty_recall, read_scopes, merge_scoped_recall, per_space_budget, scoped_project, type recall_item } from './read_scope.js';
 import { build_context_packet, type AssociativeRecallResult, type GroundedRecallResult, type HistoricalRecallResult, type StrictRecallResult, type TimelineEntry } from '../../core/recall/index.js';
+import { recall_with_linked } from '../../core/project/linked_projects.js';
 import type { HydroNode } from '../../core/types/hydro_node.js';
 
 type ranked_recall = StrictRecallResult | AssociativeRecallResult | GroundedRecallResult;
@@ -75,14 +76,15 @@ const shape_ranked = (result: ranked_recall, full_records: boolean) => {
 };
 
 // Historical recall returns every relevant version of every memory, so the reply keeps only the
-// versions that fit the token budget, ranking those valid or believed at the query time, then the
-// current ones, then the most recently recorded. Entries keep their ids, times and labels; their
-// records come only with vectors.
+// versions that fit the token budget. The project's own come before those of linked projects; then
+// come the ones valid or believed at the query time, then the current ones, then the most recently
+// recorded. Entries keep their ids, times and labels; their records come only with vectors.
 const query_rank = (entry: TimelineEntry) => Number(entry.valid_at_query || entry.believed_at_query) * 2 + Number(entry.is_current);
 
-const shape_historical = (result: HistoricalRecallResult, budget: number, full_records: boolean) => {
+const shape_historical = (result: HistoricalRecallResult, project_id: string, budget: number, full_records: boolean) => {
     const { timeline, trace } = result;
-    const ranked = [...timeline.entries].sort((a, b) => query_rank(b) - query_rank(a) || b.recorded_at - a.recorded_at);
+    const is_linked = ({ node }: TimelineEntry) => Number((node.metadata.project_id ?? project_id) !== project_id);
+    const ranked = [...timeline.entries].sort((a, b) => is_linked(a) - is_linked(b) || query_rank(b) - query_rank(a) || b.recorded_at - a.recorded_at);
     const context = build_context_packet(ranked, budget, { query_terms: trace.intent.terms });
     const included = new Set(context.items.map((node) => node.id));
     const kept = timeline.entries.filter((entry) => included.has(entry.id));
@@ -111,8 +113,8 @@ const shape_historical = (result: HistoricalRecallResult, budget: number, full_r
 };
 
 // The reply body of one space's recall, the same for a single-space and an all-spaces recall.
-const shape_recall = (result: recall_result, budget: number, full_records: boolean) =>
-    'timeline' in result ? shape_historical(result, budget, full_records) : shape_ranked(result, full_records);
+const shape_recall = (result: recall_result, project_id: string, budget: number, full_records: boolean) =>
+    'timeline' in result ? shape_historical(result, project_id, budget, full_records) : shape_ranked(result, full_records);
 
 // The tool schema has no k, and a missing k is not a default: strict keeps every admitted
 // node before this reply is shaped. Limit retained results by the context budget;
@@ -150,16 +152,14 @@ export function register_recall_tool(server: mcp_server_sdk, runtime: mcp_runtim
                         results.push({ space: space.id, space_label: space.label, project_missing: true, ...empty_recall(scoped_budget) });
                         continue;
                     }
-                    const world_id = project.getProject(project_id).root_world_id;
-                    const result = await child.memory.recall({
+                    const result = await recall_with_linked(child.memory, project.getProject(project_id), {
                         text: input.query,
                         mode: input.mode,
                         token_budget: scoped_budget,
                         k: recall_k(scoped_budget),
-                        world_id,
                         permission_context: recall_permission(child.access, input.user_id, project_id),
                     });
-                    results.push(recall_entry(space, shape_recall(result, scoped_budget, full_records)));
+                    results.push(recall_entry(space, shape_recall(result, project_id, scoped_budget, full_records)));
                 } catch (error) {
                     // One inaccessible or damaged partition must not hide the other spaces' results.
                     results.push({
@@ -182,17 +182,15 @@ export function register_recall_tool(server: mcp_server_sdk, runtime: mcp_runtim
             return { project_id, space: space.id, space_label: space.label, project_missing: true, ...empty_recall(budget) };
         }
 
-        const world_id = project.getProject(project_id).root_world_id;
-        const result = await child.memory.recall({
+        const result = await recall_with_linked(child.memory, project.getProject(project_id), {
             text: input.query,
             mode: input.mode,
             token_budget: budget,
             k: recall_k(budget),
-            world_id,
             permission_context: recall_permission(child.access, input.user_id, project_id),
         });
         return {
-            ...shape_recall(result, budget, full_records),
+            ...shape_recall(result, project_id, budget, full_records),
             space: space.id,
             space_label: space.label,
         };

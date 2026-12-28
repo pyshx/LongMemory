@@ -85,6 +85,35 @@ the remote URL are left out.
 `.longmemory/config.json` replace the detected ID, in that order.
 `--project current` skips the other two.
 
+### Link an old project
+
+Memories saved under an old project name, such as a folder name, stay there. To
+read them together with a repository, link the old project:
+
+```bash
+longmemory project links --db <path>
+longmemory project link old-folder acme/widgets --db <path> --dry-run
+longmemory project link old-folder acme/widgets --db <path>
+```
+
+Add `--create` if nothing has been saved to `acme/widgets` yet. New memories go
+only to `acme/widgets`. Restart open sessions to see the link.
+
+- `longmemory_project_context` and `longmemory_recall` return the repository's
+  own entries first. Linked entries fill only the tokens that are left, so ask
+  for a larger `token_budget` to see more of them.
+- Context doesn't list conflicts between linked entries, because they can only
+  be settled in the old project.
+- An entry that both projects hold appears once, from the repository.
+- Other reads, such as `longmemory_explain`, `POST /v1/recall`, tasks, skills,
+  and assets, stay with the project they name.
+
+A link changes no entries. `longmemory project unlink old-folder` removes it, and
+also removes a project that `--create` made if nothing was saved to it. An old
+project can be linked to one repository only, and only from the command line.
+Links cover the projects that CLI commands use, whatever `--user` says, and not
+team spaces.
+
 `longmemory_sync_connector` reaches third-party services, so it is off by
 default. Use `--allow-tools longmemory_sync_connector` to turn it on. The flag
 takes a comma-separated list of tool names.

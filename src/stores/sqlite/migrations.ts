@@ -78,6 +78,19 @@ export function migrations(): Migration[] {
                 CREATE INDEX IF NOT EXISTS idx_world_edge_refs_edge
                     ON world_edge_refs (tenant_id, user_id, edge_id);`,
         },
+        {
+            version: 4,
+            name: 'project_links',
+            sql: `CREATE TABLE project_links (
+                    tenant_id TEXT NOT NULL,
+                    user_id TEXT NOT NULL,
+                    linked_project_id TEXT NOT NULL,
+                    project_id TEXT NOT NULL,
+                    created_project INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    PRIMARY KEY (tenant_id, user_id, linked_project_id)
+                );`,
+        },
     ];
 }
 

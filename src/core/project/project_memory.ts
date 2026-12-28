@@ -21,12 +21,13 @@ import type { ConnectorRegistry } from '../connectors/connector_registry.js';
 import type { connector_sync_options, connector_sync_report } from '../connectors/connector_ingest.js';
 import type { HydrographImportPlan } from '../connectors/source_event.js';
 import { default_connector_registry } from '../../connectors/registry.js';
-import { get_project_context_packet, type project_context_packet } from './project_context.js';
+import { add_linked_context, get_project_context_packet, type project_context_packet } from './project_context.js';
 import { get_project_decisions, type project_decision } from './project_decisions.js';
 import { asset_event_text, skill_event_text } from './project_event_text.js';
 import { import_project_source, ingest_project_event_checked, record_project_sync } from './project_ingest.js';
 import { collect_project_contradictions, recall_project_memory, type project_recall_mode, type project_recall_query, type project_recall_result } from './project_recall.js';
 import { project_state, type project_event, type project_source_link } from './project_state.js';
+import { linked_projects } from './linked_projects.js';
 import { get_project_tasks, type project_task } from './project_tasks.js';
 import {
     active_skill_status, archive_project_skill, create_project_skill, every_skill_status, get_project_skill, list_project_skills, match_project_skills,
@@ -348,7 +349,16 @@ export class project_memory {
         const loadout = await this.resolveAssetLoadout(project_id, { ...access, query: task, agent_id, framework, include_unbound: true, token_budget });
         const selected_skill_ids = new Set(loadout.selected.filter((item) => item.asset.type === 'skill').map((item) => String(item.asset.payload.skill_id ?? '')));
         const skills = (await this.matchSkills(project_id, task, agent_id)).filter((match) => selected_skill_ids.has(match.skill.skill_id));
-        return get_project_context_packet(this.memory, state.project, state, task, token_budget, skills, loadout);
+        let packet = await get_project_context_packet(this.memory, state.project, state, task, token_budget, skills, loadout);
+        const own_texts = new Set([...state.nodes.values()].map((record) => record.text));
+        for (const root of await linked_projects(this.memory, state.project)) {
+            // A state of its own, so a write to this project never supersedes a linked entry.
+            const linked = new project_state({ ...state.project, ...root, name: '', description: '' });
+            await this.hydrate(linked, own_texts);
+            const spare = token_budget - Number(packet.debug_trace.tokens_used);
+            packet = add_linked_context(packet, await get_project_context_packet(this.memory, linked.project, linked, task, spare), own_texts);
+        }
+        return packet;
     }
 
     getProjectDecisions(project_id: string): Promise<project_decision[]> {
@@ -642,7 +652,7 @@ export class project_memory {
         return project;
     }
 
-    private async hydrate(state: project_state): Promise<void> {
+    private async hydrate(state: project_state, skip_texts?: ReadonlySet<string>): Promise<void> {
         const recalled = await this.memory.recall({
             text: '', mode: 'historical', now: Date.now(), valid_time: Date.now(), world_id: state.project.root_world_id,
             permission_context: { project_ids: [state.project.project_id] },
@@ -650,7 +660,7 @@ export class project_memory {
         if (!('timeline' in recalled)) return;
         for (const entry of recalled.timeline.entries) {
             const node = entry.node;
-            if (node.metadata.project_id !== state.project.project_id) continue;
+            if (node.metadata.project_id !== state.project.project_id || skip_texts?.has(node.content.raw)) continue;
             const kind = node.metadata.project_event_kind;
             if (typeof kind === 'string') {
                 const event: project_event = {

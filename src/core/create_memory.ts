@@ -20,7 +20,7 @@ import { hydrograph_invariants } from './invariants.js';
 import { MemorySketches, type MemorySketchOperation } from './math/sketches.js';
 import { create_hydro_edge, DurableGraph } from './memory/durable_graph.js';
 import { decay_node, project_node_decay, reinforce_node, type decay_policy, type decay_tier } from './memory/decay_engine.js';
-import { InMemoryRecallIndex } from './recall/candidate_selection.js';
+import { InMemoryRecallIndex, type RecallIndex } from './recall/candidate_selection.js';
 import { associative_recall, associative_policy_from_env, type AssociativeRecallResult, type associative_policy } from './recall/associative_recall.js';
 import { grounded_recall, type GroundedRecallResult } from './recall/grounded_recall.js';
 import { historical_recall, type HistoricalRecallResult } from './recall/historical_recall.js';
@@ -114,6 +114,8 @@ export type public_recall_query = {
     valid_time?: number;
     recorded_time?: number;
     world_id?: string;
+    // Leaves out nodes whose text a node in this world's subtree also has.
+    not_repeating_world_id?: string;
     entity_names?: string[];
     vector?: number[] | null;
     k?: number;
@@ -172,6 +174,8 @@ export interface long_memory {
     explain(id: string): Promise<memory_explanation>;
     getWorld(id: string): Promise<World | null>;
     listWorlds(params?: world_list_params): Promise<World[]>;
+    // The projects an operator linked to this one. Links are made from the command line only.
+    linkedProjects(project_id: string): Promise<string[]>;
     getEntity(id: string): Promise<Entity | null>;
     resolveEntity(input: EntityMention): Promise<ReturnType<IngestEngine['resolver']['resolve']>>;
     getTimeline(params?: timeline_params): Promise<HistoricalRecallResult>;
@@ -337,6 +341,14 @@ export function create_memory(config: memory_config = {}): long_memory {
         decay_policy: cfg.decay_policy,
     });
 
+    const index_without_repeats = (world_id: string): RecallIndex => {
+        const repeated = new Set(engine.index.active_nodes(engine.worlds.query_world_subtree(world_id).world_ids).map((node) => node.content.raw));
+        return {
+            active_nodes: (world_ids) => engine.index.active_nodes(world_ids).filter((node) => !repeated.has(node.content.raw)),
+            cold_scans: 0,
+        };
+    };
+
     const commit_node_versions = (
         nodes: readonly HydroNode[],
         event: { kind: 'decay' | 'reinforce'; at: number; details?: Record<string, unknown> },
@@ -455,6 +467,7 @@ export function create_memory(config: memory_config = {}): long_memory {
             ensure_open();
             const now = query.now ?? Date.now();
             const mode = query.mode ?? 'strict';
+            const recall_deps = { ...deps(), index: query.not_repeating_world_id === undefined ? engine.index : index_without_repeats(query.not_repeating_world_id) };
             if (mode === 'historical') {
                 return historical_recall({
                     text: query.text,
@@ -464,7 +477,7 @@ export function create_memory(config: memory_config = {}): long_memory {
                     world_id: query.world_id,
                     entity_names: query.entity_names,
                     permission_context: query.permission_context,
-                }, { ...deps(), supersedes_edges: engine.graph.edge_list() });
+                }, { ...recall_deps, supersedes_edges: engine.graph.edge_list() });
             }
             if (mode === 'world_grounded') {
                 return grounded_recall({
@@ -475,7 +488,7 @@ export function create_memory(config: memory_config = {}): long_memory {
                     min_source_reliability: query.min_source_reliability,
                     grounding_threshold: query.grounding_threshold ?? cfg.grounding_threshold,
                     permission_context: query.permission_context,
-                }, { ...deps(), worlddb: engine.worlddb, grounds_edges: engine.graph.edge_list() });
+                }, { ...recall_deps, worlddb: engine.worlddb, grounds_edges: engine.graph.edge_list() });
             }
             const query_language = detect_language(query.text).language;
             const vector = query.vector ?? await embed(cfg.embedding_provider, multilingual_embeddings, embedding_cache, query.text, query_language, 'query');
@@ -486,7 +499,7 @@ export function create_memory(config: memory_config = {}): long_memory {
                     token_budget: query.token_budget ?? cfg.max_context_tokens,
                     min_confidence: query.min_confidence,
                     permission_context: query.permission_context,
-                }, { ...deps(), edges: engine.graph.edge_list() }, recall_policy);
+                }, { ...recall_deps, edges: engine.graph.edge_list() }, recall_policy);
             }
             return strict_recall({
                 text: query.text, now, at: query.at, world_id: query.world_id,
@@ -494,7 +507,7 @@ export function create_memory(config: memory_config = {}): long_memory {
                 token_budget: query.token_budget ?? cfg.max_context_tokens,
                 min_confidence: query.min_confidence ?? cfg.strict_confidence_threshold,
                 permission_context: query.permission_context,
-            }, deps());
+            }, recall_deps);
         },
         async explain(id) {
             ensure_open();
@@ -518,6 +531,10 @@ export function create_memory(config: memory_config = {}): long_memory {
                 .filter((world) => params.zone === undefined || world.zone === params.zone)
                 .sort((left, right) => left.scope_path.join('/').localeCompare(right.scope_path.join('/')))
                 .slice(0, params.limit ?? Number.POSITIVE_INFINITY);
+        },
+        async linkedProjects(project_id) {
+            ensure_open();
+            return (store?.project_links() ?? []).filter((link) => link.project_id === project_id).map((link) => link.linked_project_id);
         },
         async getEntity(id) {
             ensure_open();

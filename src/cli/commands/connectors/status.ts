@@ -14,7 +14,7 @@
 
 
 import { default_connector_registry } from '../../../connectors/registry.js';
-import { detect_cwd_project } from '../../context/cwd_project.js';
+import { detect_cwd_project } from '../../../core/project/cwd_project.js';
 import { load_local_config } from '../../context/config_loader.js';
 import type { cli_command } from '../../context/cli_context.js';
 import { command_flags } from '../../context/cli_context.js';

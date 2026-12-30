@@ -17,8 +17,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { create_space_catalog, type catalog_identity } from '../../control/space_catalog.js';
 import { control_db } from '../../control/control_db.js';
+import { create_longmemory_mcp } from '../mcp_server.js';
 import { mcp_runtime } from '../runtime.js';
 import { register_project_context_resource } from './project_context.js';
 import { register_decisions_resource } from './decisions.js';
@@ -150,4 +153,22 @@ test('an existing project resource still returns its data', async () => {
     assert.equal(current.project_id, 'release');
     assert.equal(current.project_summary, context.project_summary);
     await f.close();
+});
+
+test('a resource URI reaches the project whose id it encodes, and no other', async () => {
+    const { server, runtime } = create_longmemory_mcp({ project_id: 'acme/widgets' });
+    await runtime.project('acme/widgets');
+    const [server_side, client_side] = InMemoryTransport.createLinkedPair();
+    await server.connect(server_side);
+    const client = new Client({ name: 'test', version: '0.0.0' });
+    await client.connect(client_side);
+    const read = async (project: string) => parse(await client.readResource({ uri: `longmemory://project/${project}/summary` }) as { contents: Array<{ text: string }> });
+
+    assert.equal((await read('acme%2Fwidgets')).project_id, 'acme/widgets');
+    for (const other of ['acme%2Fgadgets', 'acme%252Fwidgets', 'widgets', 'acme%2Fwidgets%zz']) {
+        await assert.rejects(read(other), /permission denied for project/, other);
+    }
+    await client.close();
+    await server.close();
+    await runtime.close();
 });

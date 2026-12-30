@@ -20,6 +20,29 @@ the end of this file for historical context.
 
 ## [Unreleased]
 
+### One project per repository
+
+- The current project is now named after the `origin` remote, such as
+  `acme/widgets`, instead of the folder. Clones, worktrees, and subfolders of a
+  repository share memory. Folders without a remote get their name and a hash of
+  their path, so two folders called `app` no longer share.
+- **Breaking:** memories saved under a folder name stay under that name. Read
+  them with `--project <old name>`. A server that relied on its working
+  directory for the default project needs `LONGMEMORY_PROJECT_ID=<old name>` to
+  keep it.
+- **Restart every running server after you upgrade, before the first save under
+  a repository ID.** A server from before the upgrade can create a second copy of
+  a project that it hasn't loaded. No memories are lost, but later sessions read
+  only one of the copies.
+- A `.longmemory/` folder no longer names the project. LongMemory creates that
+  folder itself, so it changed the project between the first and second run, and
+  one in the home folder merged every folder below it into one project.
+- MCP resource URIs decode the project ID, so IDs with a slash work.
+- Sessions that were open before a project existed now all save into that one
+  project. Each used to create its own copy, and recall read only the first.
+- A session no longer hides memories that another session imported after it
+  opened.
+
 ### Sessions that open or save at the same moment
 
 - Several processes can open a new or outdated database, or save, at the same

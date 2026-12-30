@@ -56,6 +56,7 @@ export type World = {
 };
 
 export type WorldInput = {
+    id?: string;
     name: string;
     parent_world_id?: string | null;
     scope_path?: string[];

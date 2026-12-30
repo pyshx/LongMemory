@@ -39,7 +39,8 @@ const sole_project_of_world = `CASE json_array_length(world_json, '$.contracts.s
     WHEN 1 THEN json_extract(world_json, '$.contracts.source_permission.project_ids[0]') END`;
 
 const named_leaf_world = `CASE WHEN parent_world_id IS NOT NULL AND json_extract(world_json, '$.metadata.hierarchy') IS NULL
-    AND json_array_length(world_json, '$.child_world_ids') = 0 THEN name END`;
+    AND NOT EXISTS (SELECT 1 FROM worlds AS child WHERE child.tenant_id = worlds.tenant_id AND child.user_id = worlds.user_id
+        AND child.parent_world_id = worlds.world_id) THEN name END`;
 
 const dependent_rules: readonly purge_rule[] = [
     { table: 'grounded_facts', id: 'fact_ref', exact: ['fact_ref'], scan: ['statement', 'fact_json'] },

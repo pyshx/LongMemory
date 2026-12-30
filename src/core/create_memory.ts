@@ -41,7 +41,7 @@ import { resolve_multilingual_entity } from './i18n/multilingual_entity_resolver
 import { format_crosslingual_recall, type crosslingual_recall_query, type crosslingual_recall_result, type translation_provider } from './i18n/crosslingual_recall.js';
 import { detect_language, type language_code } from './i18n/language_detection.js';
 import { deterministic_multilingual_embeddings, type multilingual_embedding_provider } from './i18n/multilingual_embeddings.js';
-import { sha256_hex } from './hash/content_hash.js';
+import { hash_canonical, sha256_hex } from './hash/content_hash.js';
 import type { embedding_context } from './embeddings/types.js';
 import { assert_memory_text_size } from './security/limits.js';
 import { assert_no_secrets, scannable_texts } from './security/secret_scan.js';
@@ -325,6 +325,9 @@ export function create_memory(config: memory_config = {}): long_memory {
         ensure_open();
         if (config.readonly === true) throw new Error('connector import is unavailable in readonly mode');
     };
+    // Leaves out the creation time, so processes that import one world at once store one row.
+    const connector_world_id = (connector_id: string, connector_key: string) =>
+        `world:${hash_canonical([cfg.tenant_id, cfg.user_id, connector_id, connector_key]).slice(0, 16)}`;
     const embed_import_content = (content: string) =>
         embed(cfg.embedding_provider, multilingual_embeddings, embedding_cache, content, detect_language(content).language ?? cfg.default_language, 'document');
     const deps = () => ({
@@ -622,6 +625,7 @@ export function create_memory(config: memory_config = {}): long_memory {
                         : world.parent_world_id ?? root.id;
                     if (!engine.worlds.get_world(parent_id)) throw new Error(`connector world ${world.key} references unknown parent ${parent_id}`);
                     const created = existing ?? engine.worlds.create_child_world(parent_id, {
+                        id: connector_world_id(plan.connector_id, world.key),
                         name: world.name,
                         zone: world.zone,
                         contracts: world.contracts,

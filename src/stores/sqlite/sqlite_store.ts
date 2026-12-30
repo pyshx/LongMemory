@@ -234,7 +234,10 @@ export class SqliteStore implements MemoryStore {
         for (const world of worlds) {
             world.node_refs = [];
             world.edge_refs = [];
+            world.child_world_ids = [];
         }
+        // A process that has not loaded a child yet can overwrite its parent's row, so the child's row decides.
+        for (const world of worlds) if (world.parent_world_id !== null) by_id.get(world.parent_world_id)?.child_world_ids.push(world.id);
         const node_refs = this.prepare(`SELECT world_id, node_id FROM world_node_refs
             WHERE tenant_id=? AND user_id=? ORDER BY world_id, node_id`)
             .all(this.tenant_id, this.user_id) as Array<{ world_id: string; node_id: string }>;

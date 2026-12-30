@@ -13,9 +13,10 @@
  */
 
 
-import { basename, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { create_memory, type long_memory } from '../core/create_memory.js';
 import type { ConnectorRegistry } from '../core/connectors/connector_registry.js';
+import { detect_cwd_project } from '../core/project/cwd_project.js';
 import { project_memory } from '../core/project/project_memory.js';
 import type { World } from '../core/types/world.js';
 import type { catalog_identity, space_catalog, space_descriptor } from '../control/space_catalog.js';
@@ -54,7 +55,7 @@ export type mcp_runtime_config = {
 
 export type mcp_project_options = { create?: boolean };
 
-export const current_project_id = (cwd: string) => basename(resolve(cwd)).toLowerCase().replace(/[^a-z0-9._-]+/g, '-') || 'current';
+export const current_project_id = (cwd: string) => detect_cwd_project(cwd).project_id;
 
 // Project managers the runtimes of one server share, keyed only by memory store object and project
 // id, so runtimes sharing a cache must share tenant, connector registry and store read-only setting.

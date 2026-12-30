@@ -16,7 +16,7 @@
 import { connector_definitions } from '../../connectors/registry.js';
 import type { cli_command } from '../context/cli_context.js';
 import { command_flags, number_flag, with_read_memory } from '../context/cli_context.js';
-import { detect_cwd_project } from '../context/cwd_project.js';
+import { detect_cwd_project } from '../../core/project/cwd_project.js';
 import { load_local_config } from '../context/config_loader.js';
 import { badge } from '../theme/badges.js';
 import { icons } from '../theme/icons.js';

@@ -28,10 +28,10 @@ function drive(scenario_path, { env = process.env, root } = {}) {
     return { ...result, lane, transcript: existsSync(out) ? readFileSync(out, 'utf8') : undefined };
 }
 
-test('smoke scenario lists 16 tools and recalls the ingested line', () => {
+test('smoke scenario lists 15 tools and recalls the ingested line', () => {
     const run = drive(join(TOOL_DIR, 'scenarios', 'smoke.json'));
     assert.equal(run.status, 0, run.stdout + run.stderr);
-    assert.match(run.stdout, /PASS list tools: 16 tools/);
+    assert.match(run.stdout, /PASS list tools: 15 tools/);
     assert.match(run.stdout, /PASS recall the line: .*blue heron named Wren/);
     assert.match(run.transcript, /ALL PASS/);
 });

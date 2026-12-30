@@ -42,6 +42,49 @@ The stdio command writes only MCP protocol messages to stdout. Use
 Use `--audit <path>` to override the default
 `<database>.mcp-audit.jsonl` path.
 
+### The current project
+
+`--project current`, and any command without a project, use the project of the
+working directory:
+
+| Folder | Project ID |
+|---|---|
+| A checkout whose `origin` is on GitHub | `owner/repo` |
+| A checkout whose `origin` is on another host | `host/path/to/repo`, with the port if it isn't the default |
+| A submodule | the project of the repository that contains it |
+| A repository without such a remote | the folder name and a hash of its path |
+| Any other folder | the folder name and a hash of its path |
+
+SSH and HTTPS remotes give the same ID, so every clone, worktree, and subfolder
+of a repository shares one project. GitHub IDs are lower case. On other hosts the
+case of the path is kept, because it can matter there. The user and password of
+the remote URL are left out.
+
+- In a fork, `origin` is the fork, so the fork has its own project. LongMemory
+  ignores `upstream`.
+- LongMemory reads the repository's config file and does not run git. It does
+  not follow `include.path`, `config.worktree`, `url.<base>.insteadOf`, or SSH
+  host aliases. An alias counts as a host of its own.
+- A `git://` remote, or a URL with a query, a fragment, a backslash, an IPv6
+  address, or a `%` before the path, gives no shared ID. The folder then counts
+  as a repository without a remote.
+- `git@host:path` and `ssh://git@host/path` give the same ID. On a plain SSH
+  server, the first path starts in the account's home folder and the second at
+  the root, so don't keep different repositories at both.
+- Outside a repository, every folder has its own project, and so does each of its
+  subfolders. If your home folder is itself a repository, the folders in it that
+  aren't repositories of their own share its project.
+- A `.longmemory` folder holds the config and database. It doesn't name the
+  project, unless its `config.json` sets `project_id`.
+- A project ID says where memory goes. It isn't a permission, because whoever
+  controls a checkout controls its remote URL. On a shared server, use spaces to
+  separate people, and set `LONGMEMORY_PROJECT_ID` to hold every client to one
+  project.
+
+`--project <id>`, `LONGMEMORY_PROJECT_ID`, and `project_id` in
+`.longmemory/config.json` replace the detected ID, in that order.
+`--project current` skips the other two.
+
 `longmemory_sync_connector` reaches third-party services, so it is off by
 default. Use `--allow-tools longmemory_sync_connector` to turn it on. The flag
 takes a comma-separated list of tool names.
@@ -107,7 +150,8 @@ identity; tool arguments cannot impersonate another configured agent.
 
 Tools with an optional `project_id` resolve an omitted value to the same
 default project: the configured one (`--project` or `LONGMEMORY_PROJECT_ID`),
-or else the name of the server process's working directory. A
+or else the [current project](#the-current-project) of the server process's
+working directory. A
 `longmemory_ingest` without `project_id` is therefore found by a
 `longmemory_recall` without `project_id`.
 

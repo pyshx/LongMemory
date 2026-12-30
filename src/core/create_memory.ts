@@ -325,6 +325,9 @@ export function create_memory(config: memory_config = {}): long_memory {
         ensure_open();
         if (config.readonly === true) throw new Error('connector import is unavailable in readonly mode');
     };
+    // Leaves out the creation time, so processes that import one world at once store one row.
+    const connector_world_id = (connector_id: string, connector_key: string) =>
+        `world:${hash_canonical([cfg.tenant_id, cfg.user_id, connector_id, connector_key]).slice(0, 16)}`;
     const embed_import_content = (content: string) =>
         embed(cfg.embedding_provider, multilingual_embeddings, embedding_cache, content, detect_language(content).language ?? cfg.default_language, 'document');
     const deps = () => ({
@@ -622,8 +625,7 @@ export function create_memory(config: memory_config = {}): long_memory {
                         : world.parent_world_id ?? root.id;
                     if (!engine.worlds.get_world(parent_id)) throw new Error(`connector world ${world.key} references unknown parent ${parent_id}`);
                     const created = existing ?? engine.worlds.create_child_world(parent_id, {
-                        // Without the creation time, so processes that import one world at once store one row.
-                        id: `world:${hash_canonical([cfg.tenant_id, cfg.user_id, plan.connector_id, world.key]).slice(0, 16)}`,
+                        id: connector_world_id(plan.connector_id, world.key),
                         name: world.name,
                         zone: world.zone,
                         contracts: world.contracts,

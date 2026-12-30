@@ -22,7 +22,8 @@ type remote_location = { host: string; port: string | null; segments: string[] }
 // A checkout can carry a remote that git reads differently from a URL parser. For example, git
 // decodes ssh://evil.example%2F@github.com/a/b and connects to evil.example. So only plain URLs
 // match: no % before the path, no backslash or control character, and nothing after the path.
-// git:// is left out because it does not prove which host answered.
+// git:// is left out because it does not prove which host answered. http:// does not prove it either,
+// but it is accepted.
 const plain_host = '[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_])?';
 const url_pattern = new RegExp(`^(https?|ssh|git\\+ssh|ssh\\+git)://(?:[\\w.~!$&'()*+,;=:-]+@)?(${plain_host})\\.?(?::(\\d{1,5}))?/([^?#\\\\\\x00-\\x20\\x7f]+)$`);
 const scp_pattern = new RegExp(`^(?:([\\w.-]+)@)?(${plain_host}):(?!:)([^\\\\\\x00-\\x1f\\x7f]+)$`);
@@ -57,18 +58,17 @@ const github_id = ({ host, port }: remote_location, segments: string[]): string 
     return rest.length === 0 && /^[\w-]+$/.test(owner) && /^[\w.-]+$/.test(name ?? '') ? `${owner}/${name}` : null;
 };
 
-// The project id of a remote: `owner/repo` in lower case on GitHub, `host/path` elsewhere, with the
-// port if it is not the default one. Returns null for a remote that names no shared repository, such
-// as a local path. A GitHub owner has no dot and every other host is written with one, so the two
-// forms never meet. Credentials are never part of the id.
+const may_hold_leaked_credential = (path_segment: string) => path_segment.includes('@');
+
+// Returns null for a remote that names no shared repository, such as a local path. A GitHub owner has
+// no dot and every other host is written with one, so `owner/repo` and `host/path` never meet.
 export function repository_id(remote: string): string | null {
     const location = remote.includes('://') ? parse_url(remote) : parse_scp(remote);
     if (!location) return null;
     const segments = [...location.segments];
     const last = segments.pop()?.replace(/\.git$/i, '');
     if (last) segments.push(last);
-    // An @ in the path means a malformed URL whose credentials were read as a path.
-    if (!segments.length || segments[0] === '~' || segments.some((segment) => !segment || segment === '.' || segment === '..' || segment.includes('@'))) return null;
+    if (!segments.length || segments[0] === '~' || segments.some((segment) => !segment || segment === '.' || segment === '..' || may_hold_leaked_credential(segment))) return null;
     const host = location.host.toLowerCase();
     if (github_hosts.has(host)) return github_id(location, segments);
     const authority = `${host.includes('.') ? host : `${host}.`}${location.port === null ? '' : `:${location.port}`}`;

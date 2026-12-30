@@ -16,7 +16,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
-import { git_common_dir, origin_url } from './git_config.js';
+import { project_naming_git_dir, origin_url } from './git_config.js';
 import { repository_id } from './repository_id.js';
 
 export type cwd_project = { cwd: string; root: string; project_id: string; project_name: string; source: 'longmemory' | 'git' | 'folder' };
@@ -25,7 +25,7 @@ type identity = Pick<cwd_project, 'project_id' | 'project_name'>;
 
 const real_path = (path: string) => existsSync(path) ? realpathSync.native(path) : path;
 
-// The hash keeps two folders of one name apart. A repository id has a slash and this never does.
+// The hash keeps two folders of one name apart.
 const folder_identity = (folder: string): identity => {
     const path = real_path(folder);
     const label = basename(path).toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'folder';
@@ -33,12 +33,11 @@ const folder_identity = (folder: string): identity => {
 };
 
 const git_identity = (git_root: string): identity => {
-    const common_dir = git_common_dir(git_root);
-    const remote = origin_url(common_dir);
+    const git_dir = project_naming_git_dir(git_root);
+    const remote = origin_url(git_dir);
     const project_id = remote === null ? null : repository_id(remote);
     if (project_id !== null) return { project_id, project_name: basename(project_id) };
-    // Worktrees share the common directory, so they share its folder's identity.
-    return folder_identity(['.git', '.bare'].includes(basename(common_dir)) ? dirname(common_dir) : common_dir);
+    return folder_identity(['.git', '.bare'].includes(basename(git_dir)) ? dirname(git_dir) : git_dir);
 };
 
 // `root` is where the local config and database live: the nearest .longmemory folder, else the git

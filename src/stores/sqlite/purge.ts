@@ -14,6 +14,7 @@
 
 import Database from 'better-sqlite3';
 import { join_continuation_line } from '../../core/engine/claim_extractor.js';
+import { table_exists } from './migrations.js';
 
 export type purge_selector =
     | { kind: 'id'; id: string }
@@ -56,6 +57,7 @@ const dependent_rules: readonly purge_rule[] = [
     { table: 'contradictions', id: 'contradiction_id', exact: ['node_a', 'node_b'], scan: ['contradiction_json'] },
     { table: 'audit_log', scan: ['affected_node_ids_json', 'summary', 'audit_json'] },
     { table: 'sketch_operations', scan: ['operation_json'] },
+    { table: 'project_links', exact: ['project_id', 'linked_project_id'] },
     { table: 'cold_logs', exact: [`json_extract(payload_json, '$.text')`], scan: ['payload_json'] },
 ];
 
@@ -74,6 +76,7 @@ function purged_text_holds_entity_context(raw: unknown, state: purge_state): boo
 }
 
 function apply_rule(db: Database.Database, rule: purge_rule, state: purge_state): string[] {
+    if (!table_exists(db, rule.table)) return [];
     const { collect = [], exact = [], scan = [] } = rule;
     const columns = [rule.id ?? 'NULL', rule.context ?? 'NULL', ...collect, ...exact, ...scan];
     const rows = db.prepare(`SELECT rowid, ${columns.join(', ')} FROM ${rule.table}`).raw().all() as unknown[][];

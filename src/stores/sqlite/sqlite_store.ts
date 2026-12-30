@@ -29,7 +29,7 @@ import type { HydroNode } from '../../core/types/hydro_node.js';
 import type { World } from '../../core/types/world.js';
 import type { MemoryStore, StoreKind, memory_maintenance_event } from '../index.js';
 import { check_sqlite_integrity, decode_node_safely, type IntegrityIssue, type IntegrityReport } from './integrity.js';
-import { apply_migrations } from './migrations.js';
+import { apply_migrations, table_exists } from './migrations.js';
 import { queries, type NodeQueryOptions, type StrictQueryOptions } from './queries.js';
 
 export type SqliteStoreOptions = {
@@ -40,6 +40,9 @@ export type SqliteStoreOptions = {
     startup_integrity_check?: boolean;
     now?: () => number;
 };
+
+// Reads of project_id also read linked_project_id. A project is linked to at most one other.
+export type project_link = { linked_project_id: string; project_id: string };
 
 type NodeRow = { node_id: string; node_json: string; content_hash: string };
 
@@ -398,6 +401,52 @@ export class SqliteStore implements MemoryStore {
             .run(this.tenant_id, this.user_id, world.id);
         for (const node_id of world.node_refs) this.add_world_node_ref(world.id, node_id);
         for (const edge_id of world.edge_refs) this.add_world_edge_ref(world.id, edge_id);
+    }
+
+    project_links(): project_link[] {
+        if (!table_exists(this.database, 'project_links')) return [];
+        return this.prepare(`SELECT linked_project_id, project_id FROM project_links
+            WHERE tenant_id=? AND user_id=? ORDER BY linked_project_id`).all(this.tenant_id, this.user_id) as project_link[];
+    }
+
+    // created_project says that the link command made project_id. Later links to it carry the mark on.
+    link_project(link: project_link, created_project: boolean): void {
+        this.prepare(`INSERT INTO project_links (tenant_id, user_id, linked_project_id, project_id, created_project, created_at)
+            VALUES (@tenant_id, @user_id, @linked_project_id, @project_id, max(@created_project, (SELECT coalesce(max(created_project), 0) FROM project_links
+                WHERE tenant_id=@tenant_id AND user_id=@user_id AND project_id=@project_id)), @now)`)
+            .run({ ...link, tenant_id: this.tenant_id, user_id: this.user_id, created_project: Number(created_project), now: this.now() });
+    }
+
+    unlink_project(linked_project_id: string): void {
+        this.database.transaction(() => {
+            const link = this.prepare(`DELETE FROM project_links WHERE tenant_id=? AND user_id=? AND linked_project_id=? RETURNING project_id, created_project`)
+                .get(this.tenant_id, this.user_id, linked_project_id) as { project_id: string; created_project: number } | undefined;
+            if (link?.created_project) this.remove_created_project_if_unused(link.project_id);
+        }).immediate();
+    }
+
+    private remove_created_project_if_unused(project_id: string): void {
+        if (this.project_links().some((link) => link.project_id === project_id)) return;
+        const worlds = this.load_worlds();
+        const created = new Set(worlds.filter((world) => world.metadata.connector_id === `project:${project_id}`).map((world) => world.id));
+        const in_use = worlds.some((world) => created.has(world.id) ? world.node_refs.length > 0 : created.has(world.parent_world_id ?? ''));
+        if (in_use) return;
+        for (const id of created) this.prepare(`DELETE FROM worlds WHERE tenant_id=? AND user_id=? AND world_id=?`).run(this.tenant_id, this.user_id, id);
+        const relist_children = this.prepare(`UPDATE worlds SET world_json=json_set(world_json, '$.child_world_ids',
+            (SELECT json_group_array(child.world_id) FROM worlds AS child WHERE child.tenant_id=worlds.tenant_id AND child.user_id=worlds.user_id AND child.parent_world_id=worlds.world_id))
+            WHERE tenant_id=? AND user_id=? AND world_id=?`);
+        const parents = new Set(worlds.flatMap((world) => created.has(world.id) && world.parent_world_id !== null && !created.has(world.parent_world_id) ? [world.parent_world_id] : []));
+        for (const id of parents) relist_children.run(this.tenant_id, this.user_id, id);
+    }
+
+    project_entry_counts(): Map<string, number> {
+        const rows = this.prepare(`SELECT world.project_id, (SELECT count(*) FROM hydro_nodes AS node
+                WHERE node.tenant_id=world.tenant_id AND node.user_id=world.user_id
+                AND json_extract(node.node_json, '$.metadata.project_id')=world.project_id) AS entries
+            FROM (SELECT DISTINCT tenant_id, user_id, json_extract(world_json, '$.metadata.project_id') AS project_id FROM worlds
+                WHERE tenant_id=? AND user_id=? AND json_extract(world_json, '$.metadata.hierarchy')='project') AS world
+            ORDER BY world.project_id`).all(this.tenant_id, this.user_id) as Array<{ project_id: string; entries: number }>;
+        return new Map(rows.map((row) => [row.project_id, row.entries]));
     }
 
     add_world_node_ref(world_id: string, node_id: string): void {

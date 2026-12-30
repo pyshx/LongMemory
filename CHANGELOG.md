@@ -43,6 +43,15 @@ the end of this file for historical context.
 - A session no longer hides memories that another session imported after it
   opened.
 
+### Link old projects to a repository
+
+- `longmemory project link <old> <repository>` makes recall and project context
+  of the repository also read the old project. It leaves every entry unchanged,
+  and the repository's own entries come first. `--create` allows a repository
+  project that doesn't exist yet, and `--dry-run` shows the entry count.
+- `longmemory project unlink <old>` undoes a link, and `longmemory project links`
+  lists every project with its link. No MCP tool can make a link.
+
 ### Sessions that open or save at the same moment
 
 - Several processes can open a new or outdated database, or save, at the same

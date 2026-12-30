@@ -78,8 +78,25 @@ export function migrations(): Migration[] {
                 CREATE INDEX IF NOT EXISTS idx_world_edge_refs_edge
                     ON world_edge_refs (tenant_id, user_id, edge_id);`,
         },
+        {
+            version: 4,
+            name: 'project_links',
+            sql: `CREATE TABLE project_links (
+                    tenant_id TEXT NOT NULL,
+                    user_id TEXT NOT NULL,
+                    linked_project_id TEXT NOT NULL,
+                    project_id TEXT NOT NULL,
+                    created_project INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    PRIMARY KEY (tenant_id, user_id, linked_project_id)
+                );`,
+        },
     ];
 }
+
+// Purges and read-only opens do not migrate, so a table that a later version added may be missing.
+export const table_exists = (db: Database.Database, name: string): boolean =>
+    db.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name=?`).get(name) !== undefined;
 
 export function apply_migrations(db: Database.Database, now = Date.now()): number[] {
     db.exec(`CREATE TABLE IF NOT EXISTS migrations (

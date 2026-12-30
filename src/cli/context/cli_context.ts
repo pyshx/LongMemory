@@ -95,10 +95,13 @@ export const command_flags = (context: cli_context, local: readonly string[]) =>
     catch (error) { throw new cli_error('validation_error', error instanceof Error ? error.message : String(error), exit_codes.validation); }
 };
 
+// --user names the reader for permission checks, not this partition.
+export const cli_partition = { tenant_id: 'default', user_id: 'default' };
+
 export const memory_config = (context: cli_context) => {
     const embeddings = create_embedding_environment(context.env, { logger: (message) => context.io.stderr(`[longmemory] ${message}\n`) }, { allow_remote: has(context, 'allow-remote-embeddings') });
     return {
-        store: 'sqlite' as const, db_path: context.db_path, tenant_id: 'default', user_id: 'default',
+        store: 'sqlite' as const, db_path: context.db_path, ...cli_partition,
         ...(embeddings ? { embedding_provider: embeddings.embedding_provider, multilingual_embedding_provider: embeddings.multilingual_embedding_provider, embedding_dimension: embeddings.embedding_dimension } : {}),
     };
 };

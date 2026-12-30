@@ -88,18 +88,17 @@ export function apply_migrations(db: Database.Database, now = Date.now()): numbe
         applied_at INTEGER NOT NULL
     )`);
     const is_applied = db.prepare('SELECT 1 FROM migrations WHERE version = ?');
+    const apply_if_still_pending = db.transaction((migration: Migration): boolean => {
+        if (is_applied.get(migration.version)) return false;
+        db.exec(migration.sql);
+        db.prepare('INSERT INTO migrations (version, name, applied_at) VALUES (?, ?, ?)')
+            .run(migration.version, migration.name, now);
+        return true;
+    });
     const completed: number[] = [];
     for (const migration of migrations()) {
         if (is_applied.get(migration.version)) continue;
-        // Several processes may upgrade at once, so check again once this one holds the write lock.
-        const ran = db.transaction(() => {
-            if (is_applied.get(migration.version)) return false;
-            db.exec(migration.sql);
-            db.prepare('INSERT INTO migrations (version, name, applied_at) VALUES (?, ?, ?)')
-                .run(migration.version, migration.name, now);
-            return true;
-        }).immediate();
-        if (ran) completed.push(migration.version);
+        if (apply_if_still_pending.immediate(migration)) completed.push(migration.version);
     }
     return completed;
 }

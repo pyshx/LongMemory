@@ -54,7 +54,7 @@ function sketch_kind(state: string): string {
     return String((JSON.parse(state) as { kind?: string }).kind ?? 'unknown');
 }
 
-// SQLite does not apply busy_timeout to this switch, so opening a new database twice at once fails without a retry.
+// For the switch to WAL, SQLite applies busy_timeout to a lock that a reader holds but not to one that another writer holds.
 const enable_wal = (database: Database.Database): void => {
     const deadline = Date.now() + 5000;
     while (true) {
@@ -109,7 +109,7 @@ export class SqliteStore implements MemoryStore {
             : this.check_integrity();
     }
 
-    // Takes the write lock first. SQLite cannot wait for a lock once a transaction has read.
+    // SQLite cannot wait for a lock once a transaction has read.
     transaction<T>(operation: () => T): T {
         return this.database.transaction(operation).immediate();
     }

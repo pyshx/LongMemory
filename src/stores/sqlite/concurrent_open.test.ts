@@ -1,3 +1,18 @@
+/*
+*      __                      __  ___
+*     / /   ____  ____  ____ _/  |/  /__  ____ ___  ____  _______  __
+*    / /   / __ \/ __ \/ __ `/ /|_/ / _ \/ __ `__ \/ __ \/ ___/ / / /
+*   / /___/ /_/ / / / / /_/ / /  / /  __/ / / / / / /_/ / /  / /_/ /
+*  /_____/\____/_/ /_/\__, /_/  /_/\___/_/ /_/ /_/\____/_/   \__, /
+                     /____/                                 /____/
+ *
+ *  cavira oss (c) 2026  -  nullure (c) 2026
+ *  ----------------------------------------------------------
+ *  file  : src/stores/sqlite/concurrent_open.test.ts
+ *  usage : tests processes that open one database at once
+ */
+
+
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -13,8 +28,7 @@ const Database = createRequire(import.meta.url)('better-sqlite3') as typeof impo
 
 const rounds = 25;
 
-// Both processes open and save database n at the same clock tick, so their writes overlap.
-const opener = `
+const open_in_lockstep = `
     const { create_memory } = await import(process.argv[1]);
     process.stdout.write('ready');
     process.stdin.once('data', async (start) => {
@@ -43,7 +57,7 @@ for (const [label, prepare] of [
         const prefix = join(directory, 'memory-');
         for (let round = 0; round < rounds; round++) prepare(`${prefix}${round}.db`);
 
-        const children = [0, 1].map(() => spawn(process.execPath, ['--import', import.meta.resolve('tsx'), '--input-type=module', '--eval', opener,
+        const children = [0, 1].map(() => spawn(process.execPath, ['--import', import.meta.resolve('tsx'), '--input-type=module', '--eval', open_in_lockstep,
             import.meta.resolve('../../core/create_memory.ts'), prefix], { stdio: 'pipe' }));
         t.after(() => { for (const child of children) child.kill(); });
         const errors = children.map((child) => text(child.stderr));

@@ -70,6 +70,7 @@ test('a URL that git and a URL parser could read differently has no id', () => {
     for (const remote of [
         // git decodes these before it looks for the host, so it connects to 127.0.0.1.
         'git://127.0.0.1:19418%2F@github.com/acme/widgets', 'ssh://127.0.0.1%2F@github.com/acme/widgets', 'ssh://git%40127.0.0.1%2Fx@github.com/acme/widgets',
+        // Any other % before the path is refused too.
         'https://127.0.0.1%2F@github.com/acme/widgets', 'https://github%2Ecom/acme/widgets',
         'https://127.0.0.1\\@github.com/acme/widgets', 'https://github.com\\@127.0.0.1/acme/widgets', 'https://github.com/acme\\widgets',
         'https://git\thub.com/acme/widgets', 'https://github.com/acme/wid\ngets', ' https://github.com/acme/widgets', 'https://github.com/acme/widgets\u0000',

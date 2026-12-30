@@ -43,8 +43,7 @@ const repository = (path: string, origin?: string): string => {
     return path;
 };
 
-// The project the CLI, the MCP server and the remote proxy each give a folder; all three must agree.
-const project_of = async (cwd: string): Promise<string> => {
+const agreed_project_of = async (cwd: string): Promise<string> => {
     const cli = resolved_config(parse_argv(['mcp', '--project', 'current', '--cwd', cwd]), {}).project_id;
     const runtime = new mcp_runtime({ cwd });
     const mcp = runtime.resolve_project_id('current');
@@ -64,7 +63,7 @@ test('every worktree, clone and subfolder of a repository is one project', async
     mkdirSync(subfolder, { recursive: true });
 
     for (const folder of [main, join(root, 'task-one'), join(root, 'task-two'), clone, subfolder]) {
-        assert.equal(await project_of(folder), 'acme/widgets', folder);
+        assert.equal(await agreed_project_of(folder), 'acme/widgets', folder);
     }
 });
 
@@ -79,7 +78,7 @@ test('folders that only share a name are different projects', async (t) => {
         join(root, 'f', 'app'),
     ];
     for (const folder of folders) mkdirSync(folder, { recursive: true });
-    const ids = await Promise.all(folders.map(project_of));
+    const ids = await Promise.all(folders.map(agreed_project_of));
     assert.equal(new Set(ids).size, folders.length, ids.join(' '));
 });
 
@@ -87,10 +86,10 @@ test('a repository without a remote is one project across its worktrees, and sta
     const root = workspace(t);
     const main = repository(join(root, 'notes'));
     git(main, 'worktree', 'add', '-q', '-b', 'task', join(root, 'task'));
-    const id = await project_of(main);
+    const id = await agreed_project_of(main);
     assert.match(id, /^notes-[0-9a-f]{12}$/);
-    assert.equal(await project_of(join(root, 'task')), id);
-    assert.equal(await project_of(main), id);
+    assert.equal(await agreed_project_of(join(root, 'task')), id);
+    assert.equal(await agreed_project_of(main), id);
 });
 
 test('a submodule belongs to the repository that contains it, whatever its own URL says', async (t) => {
@@ -114,17 +113,17 @@ test('a submodule belongs to the repository that contains it, whatever its own U
         git(nested, '-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init');
         git(nested, 'remote', 'set-url', 'origin', victim);
         git(join(nested, 'deps', 'inner'), 'remote', 'set-url', 'origin', victim);
-        for (const folder of [checkout, nested, join(nested, 'deps', 'inner')]) assert.equal(await project_of(folder), 'acme/widgets', folder.slice(root.length));
+        for (const folder of [checkout, nested, join(nested, 'deps', 'inner')]) assert.equal(await agreed_project_of(folder), 'acme/widgets', folder.slice(root.length));
     }
     git(join(main, 'vendor', 'library'), 'worktree', 'add', '-q', '--detach', join(root, 'library-task'));
-    assert.equal(await project_of(join(root, 'library-task')), 'acme/widgets');
+    assert.equal(await agreed_project_of(join(root, 'library-task')), 'acme/widgets');
 
     git(join(main, 'vendor', 'library'), 'sparse-checkout', 'set', 'docs');
     assert.throws(() => git(join(main, 'vendor', 'library'), 'config', '--file', join(main, '.git', 'modules', 'vendor', 'library', 'config'), 'core.worktree'));
-    assert.equal(await project_of(join(main, 'vendor', 'library')), 'acme/widgets');
+    assert.equal(await agreed_project_of(join(main, 'vendor', 'library')), 'acme/widgets');
 
     git(main, 'remote', 'remove', 'origin');
-    assert.equal(await project_of(join(main, 'vendor', 'library')), await project_of(main));
+    assert.equal(await agreed_project_of(join(main, 'vendor', 'library')), await agreed_project_of(main));
 });
 
 test('a repository in a folder called modules is not a submodule', async (t) => {
@@ -132,12 +131,12 @@ test('a repository in a folder called modules is not a submodule', async (t) => 
     repository(root, 'https://github.com/acme/dotfiles.git');
     const plugin = repository(join(root, 'modules', 'plugin'), 'https://github.com/acme/plugin.git');
     git(plugin, 'worktree', 'add', '-q', '--detach', join(root, 'modules', 'plugin-task'));
-    for (const folder of [plugin, join(root, 'modules', 'plugin-task')]) assert.equal(await project_of(folder), 'acme/plugin');
+    for (const folder of [plugin, join(root, 'modules', 'plugin-task')]) assert.equal(await agreed_project_of(folder), 'acme/plugin');
     const separate = join(root, 'separate');
     mkdirSync(separate);
     git(separate, 'init', '-q', '--separate-git-dir', join(root, 'modules', 'separate-data'));
     git(separate, 'remote', 'add', 'origin', 'https://github.com/acme/separate.git');
-    assert.equal(await project_of(separate), 'acme/separate');
+    assert.equal(await agreed_project_of(separate), 'acme/separate');
 });
 
 test('tracked files that look like a git directory do not name the repositories below them', async (t) => {
@@ -147,30 +146,30 @@ test('tracked files that look like a git directory do not name the repositories 
     writeFileSync(join(hostile, 'HEAD'), 'ref: refs/heads/main\n');
     writeFileSync(join(hostile, 'config'), '[remote "origin"]\n\turl = https://github.com/acme/widgets.git\n');
     const own = repository(join(hostile, 'modules', 'user'));
-    const id = await project_of(own);
+    const id = await agreed_project_of(own);
     assert.match(id, /^user-/);
     const task = join(hostile, 'modules', 'user-task');
     git(own, 'worktree', 'add', '-q', '--detach', task);
-    assert.equal(await project_of(task), id);
+    assert.equal(await agreed_project_of(task), id);
 
     const separate = join(hostile, 'modules', 'separate');
     mkdirSync(separate);
     git(separate, 'init', '-q', '--separate-git-dir', join(hostile, 'modules', 'separate-data'));
-    assert.match(await project_of(separate), /^separate-/);
+    assert.match(await agreed_project_of(separate), /^separate-/);
     const bare = join(hostile, 'modules', 'bare');
     mkdirSync(bare);
     git(bare, 'init', '-q', '--bare', '.bare');
     writeFileSync(join(bare, '.git'), 'gitdir: ./.bare\n');
-    assert.match(await project_of(bare), /^bare-/);
+    assert.match(await agreed_project_of(bare), /^bare-/);
 });
 
 test('only the origin remote names the project', async (t) => {
     const root = workspace(t);
     const fork = repository(join(root, 'fork'));
     git(fork, 'remote', 'add', 'upstream', 'https://github.com/acme/widgets.git');
-    assert.match(await project_of(fork), /^fork-/);
+    assert.match(await agreed_project_of(fork), /^fork-/);
     git(fork, 'remote', 'add', 'origin', 'https://github.com/contributor/widgets.git');
-    assert.equal(await project_of(fork), 'contributor/widgets');
+    assert.equal(await agreed_project_of(fork), 'contributor/widgets');
 });
 
 test('the origin URL is read from the config as git reads it', async (t) => {
@@ -186,7 +185,7 @@ test('the origin URL is read from the config as git reads it', async (t) => {
     for (const [index, [config, expected]] of cases.entries()) {
         const folder = repository(join(root, `case-${index}`));
         appendFileSync(join(folder, '.git', 'config'), config);
-        assert.match(await project_of(folder), expected, config);
+        assert.match(await agreed_project_of(folder), expected, config);
     }
 });
 
@@ -206,7 +205,7 @@ test('a broken or hostile .git entry falls back to the folder without blocking',
     writeFileSync(join(invalid, '.git'), 'gitdir: a\0b\n');
     const unreadable = repository(join(root, 'unreadable'));
     chmodSync(join(unreadable, '.git', 'config'), 0o000);
-    for (const folder of [pointer, pipe, huge, invalid, unreadable]) assert.doesNotMatch(await project_of(folder), /\//);
+    for (const folder of [pointer, pipe, huge, invalid, unreadable]) assert.doesNotMatch(await agreed_project_of(folder), /\//);
 });
 
 test('an explicit project id wins over the repository', (t) => {
@@ -225,9 +224,9 @@ test('the .longmemory folder LongMemory creates does not change the project', as
     const plain = join(root, 'plain');
     mkdirSync(plain);
     for (const folder of [repo, plain]) {
-        const before = await project_of(folder);
+        const before = await agreed_project_of(folder);
         mkdirSync(join(folder, '.longmemory'));
-        assert.equal(await project_of(folder), before);
+        assert.equal(await agreed_project_of(folder), before);
     }
 });
 
@@ -235,17 +234,17 @@ test('a .longmemory folder never names a project, above or inside the folders th
     const root = workspace(t);
     const plain = ['notes', 'drafts'].map((name) => join(root, name));
     for (const folder of plain) mkdirSync(folder);
-    const before = await Promise.all(plain.map(project_of));
+    const before = await Promise.all(plain.map(agreed_project_of));
     assert.notEqual(before[0], before[1]);
 
     mkdirSync(join(root, '.longmemory'));
-    assert.deepEqual(await Promise.all(plain.map(project_of)), before);
+    assert.deepEqual(await Promise.all(plain.map(agreed_project_of)), before);
 
     const repo = repository(join(root, 'widgets'), 'https://github.com/acme/widgets.git');
     const nested = join(repo, 'packages', 'api');
     mkdirSync(join(nested, '.longmemory'), { recursive: true });
-    assert.equal(await project_of(nested), 'acme/widgets');
-    assert.equal(await project_of(repo), 'acme/widgets');
+    assert.equal(await agreed_project_of(nested), 'acme/widgets');
+    assert.equal(await agreed_project_of(repo), 'acme/widgets');
 });
 
 test('repositories without a remote in hidden git directories of one folder are different projects', async (t) => {
@@ -255,7 +254,7 @@ test('repositories without a remote in hidden git directories of one folder are 
         const checkout = join(root, `checkout${name}`);
         mkdirSync(checkout);
         git(checkout, 'init', '-q', '--separate-git-dir', join(root, name));
-        ids.push(await project_of(checkout));
+        ids.push(await agreed_project_of(checkout));
     }
     assert.notEqual(ids[0], ids[1]);
 });
@@ -266,7 +265,7 @@ test('a bare clone in .bare shares its folder with the worktrees beside it', asy
     git(root, 'clone', '-q', '--bare', seed, '.bare');
     git(join(root, '.bare'), 'remote', 'remove', 'origin');
     git(join(root, '.bare'), 'worktree', 'add', '-q', '-b', 'task', join(root, 'task'));
-    assert.match(await project_of(join(root, 'task')), /^widgets-[0-9a-f]{12}$/);
+    assert.match(await agreed_project_of(join(root, 'task')), /^widgets-[0-9a-f]{12}$/);
 });
 
 test('credentials in the remote URL reach no output', async (t) => {

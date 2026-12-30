@@ -35,8 +35,7 @@ export const missing_project_resource = (
     ...empty,
 });
 
-// The SDK matches a resource template against the raw URI, so a value arrives percent-encoded. One
-// that is not valid encoding stays as it is and names nothing.
+// The SDK matches a resource template against the raw URI, so a value arrives percent-encoded.
 export const variable = (values: Record<string, string | string[]>, key: string): string => {
     const matched = values[key];
     const value = (Array.isArray(matched) ? matched[0] : matched) ?? '';

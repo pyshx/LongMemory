@@ -20,6 +20,11 @@ the end of this file for historical context.
 
 ## [Unreleased]
 
+### Sessions that open or save at the same moment
+
+- Several processes can open a new or outdated database, or save, at the same
+  moment. Some used to fail with `database is locked` or a migration error.
+
 ### Secrets are refused and purge removes them
 
 - Writes that hold a secret are refused with `secret detected (<rule ids>)`

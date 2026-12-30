@@ -87,18 +87,18 @@ export function apply_migrations(db: Database.Database, now = Date.now()): numbe
         name TEXT NOT NULL,
         applied_at INTEGER NOT NULL
     )`);
-    const applied = new Set(
-        (db.prepare('SELECT version FROM migrations').all() as Array<{ version: number }>).map((row) => row.version),
-    );
+    const is_applied = db.prepare('SELECT 1 FROM migrations WHERE version = ?');
+    const apply_if_still_pending = db.transaction((migration: Migration): boolean => {
+        if (is_applied.get(migration.version)) return false;
+        db.exec(migration.sql);
+        db.prepare('INSERT INTO migrations (version, name, applied_at) VALUES (?, ?, ?)')
+            .run(migration.version, migration.name, now);
+        return true;
+    });
     const completed: number[] = [];
     for (const migration of migrations()) {
-        if (applied.has(migration.version)) continue;
-        db.transaction(() => {
-            db.exec(migration.sql);
-            db.prepare('INSERT INTO migrations (version, name, applied_at) VALUES (?, ?, ?)')
-                .run(migration.version, migration.name, now);
-        })();
-        completed.push(migration.version);
+        if (is_applied.get(migration.version)) continue;
+        if (apply_if_still_pending.immediate(migration)) completed.push(migration.version);
     }
     return completed;
 }

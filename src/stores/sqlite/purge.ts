@@ -14,6 +14,7 @@
 
 import Database from 'better-sqlite3';
 import { join_continuation_line } from '../../core/engine/claim_extractor.js';
+import { table_exists } from './migrations.js';
 
 export type purge_selector =
     | { kind: 'id'; id: string }
@@ -75,8 +76,7 @@ function purged_text_holds_entity_context(raw: unknown, state: purge_state): boo
 }
 
 function apply_rule(db: Database.Database, rule: purge_rule, state: purge_state): string[] {
-    // Purge opens the database without migrating it, so a table a later version added may be missing.
-    if (!db.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name=?`).get(rule.table)) return [];
+    if (!table_exists(db, rule.table)) return [];
     const { collect = [], exact = [], scan = [] } = rule;
     const columns = [rule.id ?? 'NULL', rule.context ?? 'NULL', ...collect, ...exact, ...scan];
     const rows = db.prepare(`SELECT rowid, ${columns.join(', ')} FROM ${rule.table}`).raw().all() as unknown[][];

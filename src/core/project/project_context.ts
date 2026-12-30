@@ -178,8 +178,7 @@ export async function get_project_context_packet(memory: long_memory, project: P
     return packet;
 }
 
-// Adds what the linked projects hold after the project's own entries. The linked packet was built for
-// the tokens the project left free. Its conflicts stay out: they can only be settled in their own project.
+// The linked project's conflicts stay out: they can only be settled in their own project.
 export function add_linked_context(packet: project_context_packet, linked: project_context_packet, own_texts: ReadonlySet<string>): project_context_packet {
     if (!linked.debug_trace.within_budget) return packet;
     const memories = linked.retrieved_memories.filter((item) => !own_texts.has(item.node.content.raw));

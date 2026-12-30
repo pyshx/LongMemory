@@ -174,7 +174,7 @@ export interface long_memory {
     explain(id: string): Promise<memory_explanation>;
     getWorld(id: string): Promise<World | null>;
     listWorlds(params?: world_list_params): Promise<World[]>;
-    // The projects an operator linked to this one. Links are made from the command line only.
+    // The projects an operator linked to this one.
     linkedProjects(project_id: string): Promise<string[]>;
     getEntity(id: string): Promise<Entity | null>;
     resolveEntity(input: EntityMention): Promise<ReturnType<IngestEngine['resolver']['resolve']>>;

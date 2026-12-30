@@ -29,7 +29,7 @@ import type { HydroNode } from '../../core/types/hydro_node.js';
 import type { World } from '../../core/types/world.js';
 import type { MemoryStore, StoreKind, memory_maintenance_event } from '../index.js';
 import { check_sqlite_integrity, decode_node_safely, type IntegrityIssue, type IntegrityReport } from './integrity.js';
-import { apply_migrations } from './migrations.js';
+import { apply_migrations, table_exists } from './migrations.js';
 import { queries, type NodeQueryOptions, type StrictQueryOptions } from './queries.js';
 
 export type SqliteStoreOptions = {
@@ -403,13 +403,8 @@ export class SqliteStore implements MemoryStore {
         for (const edge_id of world.edge_refs) this.add_world_edge_ref(world.id, edge_id);
     }
 
-    // A read-only open does not migrate, so an older database may lack the table.
-    private has_project_links(): boolean {
-        return this.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name='project_links'`).get() !== undefined;
-    }
-
     project_links(): project_link[] {
-        if (!this.has_project_links()) return [];
+        if (!table_exists(this.database, 'project_links')) return [];
         return this.prepare(`SELECT linked_project_id, project_id FROM project_links
             WHERE tenant_id=? AND user_id=? ORDER BY linked_project_id`).all(this.tenant_id, this.user_id) as project_link[];
     }
@@ -422,23 +417,26 @@ export class SqliteStore implements MemoryStore {
             .run({ ...link, tenant_id: this.tenant_id, user_id: this.user_id, created_project: Number(created_project), now: this.now() });
     }
 
-    // Also removes the project that linking created, once it has no links and nothing was saved to it.
     unlink_project(linked_project_id: string): void {
         this.database.transaction(() => {
             const link = this.prepare(`DELETE FROM project_links WHERE tenant_id=? AND user_id=? AND linked_project_id=? RETURNING project_id, created_project`)
                 .get(this.tenant_id, this.user_id, linked_project_id) as { project_id: string; created_project: number } | undefined;
-            if (!link?.created_project || this.project_links().some((other) => other.project_id === link.project_id)) return;
-            const worlds = this.load_worlds();
-            const created = new Set(worlds.filter((world) => world.metadata.connector_id === `project:${link.project_id}`).map((world) => world.id));
-            const in_use = worlds.some((world) => created.has(world.id) ? world.node_refs.length > 0 : created.has(world.parent_world_id ?? ''));
-            if (in_use) return;
-            for (const id of created) this.prepare(`DELETE FROM worlds WHERE tenant_id=? AND user_id=? AND world_id=?`).run(this.tenant_id, this.user_id, id);
-            const relist_children = this.prepare(`UPDATE worlds SET world_json=json_set(world_json, '$.child_world_ids',
-                (SELECT json_group_array(child.world_id) FROM worlds AS child WHERE child.tenant_id=worlds.tenant_id AND child.user_id=worlds.user_id AND child.parent_world_id=worlds.world_id))
-                WHERE tenant_id=? AND user_id=? AND world_id=?`);
-            const parents = new Set(worlds.flatMap((world) => created.has(world.id) && world.parent_world_id !== null && !created.has(world.parent_world_id) ? [world.parent_world_id] : []));
-            for (const id of parents) relist_children.run(this.tenant_id, this.user_id, id);
+            if (link?.created_project) this.remove_created_project_if_unused(link.project_id);
         }).immediate();
+    }
+
+    private remove_created_project_if_unused(project_id: string): void {
+        if (this.project_links().some((link) => link.project_id === project_id)) return;
+        const worlds = this.load_worlds();
+        const created = new Set(worlds.filter((world) => world.metadata.connector_id === `project:${project_id}`).map((world) => world.id));
+        const in_use = worlds.some((world) => created.has(world.id) ? world.node_refs.length > 0 : created.has(world.parent_world_id ?? ''));
+        if (in_use) return;
+        for (const id of created) this.prepare(`DELETE FROM worlds WHERE tenant_id=? AND user_id=? AND world_id=?`).run(this.tenant_id, this.user_id, id);
+        const relist_children = this.prepare(`UPDATE worlds SET world_json=json_set(world_json, '$.child_world_ids',
+            (SELECT json_group_array(child.world_id) FROM worlds AS child WHERE child.tenant_id=worlds.tenant_id AND child.user_id=worlds.user_id AND child.parent_world_id=worlds.world_id))
+            WHERE tenant_id=? AND user_id=? AND world_id=?`);
+        const parents = new Set(worlds.flatMap((world) => created.has(world.id) && world.parent_world_id !== null && !created.has(world.parent_world_id) ? [world.parent_world_id] : []));
+        for (const id of parents) relist_children.run(this.tenant_id, this.user_id, id);
     }
 
     project_entry_counts(): Map<string, number> {

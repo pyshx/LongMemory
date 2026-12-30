@@ -287,8 +287,7 @@ test('projects that already exist can be linked when their ids differ only by ca
     assert.equal((await f.cli('project', 'link', 'Acme/Old', 'acme/old', '--create')).code, 0);
 });
 
-// Each world with the children its own row lists, which earlier versions read.
-const world_tree = (db_path: string) => {
+const stored_child_lists = (db_path: string) => {
     const db = new Database(db_path, { readonly: true });
     try {
         return db.prepare(`SELECT world_id, (SELECT group_concat(value) FROM (SELECT value FROM json_each(world_json, '$.child_world_ids') ORDER BY value)) AS children
@@ -298,12 +297,12 @@ const world_tree = (db_path: string) => {
 
 test('unlinking the last old project removes the empty project that linking created', async (t) => {
     const f = await fixture(t);
-    const before = world_tree(f.db_path);
+    const before = stored_child_lists(f.db_path);
     for (const name of ['task-one', 'unrelated']) assert.equal((await f.cli('project', 'link', name, repository, '--create')).code, 0);
     assert.equal((await f.cli('project', 'unlink', 'task-one')).code, 0);
     assert.match((await f.read(repository)).context, /billing export/, 'the other link still works');
     assert.equal((await f.cli('project', 'unlink', 'unrelated')).code, 0);
-    assert.deepEqual(world_tree(f.db_path), before);
+    assert.deepEqual(stored_child_lists(f.db_path), before);
 });
 
 test('unlinking keeps a repository project that has entries or that existed before', async (t) => {
@@ -314,10 +313,10 @@ test('unlinking keeps a repository project that has entries or that existed befo
     assert.match((await f.read(repository)).context, /cache expires/);
 
     await f.save('acme/gadgets', []);
-    const before = world_tree(f.db_path);
+    const before = stored_child_lists(f.db_path);
     assert.equal((await f.cli('project', 'link', 'task-one', 'acme/gadgets')).code, 0);
     assert.equal((await f.cli('project', 'unlink', 'task-one')).code, 0);
-    assert.deepEqual(world_tree(f.db_path), before);
+    assert.deepEqual(stored_child_lists(f.db_path), before);
 });
 
 test('--user changes the reader, not the projects, for links as for every other command', async (t) => {

@@ -75,16 +75,20 @@ const shape_ranked = (result: ranked_recall, full_records: boolean) => {
     return { ...result, ...compact };
 };
 
-// Historical recall returns every relevant version of every memory, so the reply keeps only the
-// versions that fit the token budget. The project's own come before those of linked projects; then
-// come the ones valid or believed at the query time, then the current ones, then the most recently
-// recorded. Entries keep their ids, times and labels; their records come only with vectors.
-const query_rank = (entry: TimelineEntry) => Number(entry.valid_at_query || entry.believed_at_query) * 2 + Number(entry.is_current);
+type entry_order = (a: TimelineEntry, b: TimelineEntry) => number;
+const first_if = (test: (entry: TimelineEntry) => boolean): entry_order => (a, b) => Number(test(b)) - Number(test(a));
+const own_project_first = (project_id: string) => first_if(({ node }) => (node.metadata.project_id ?? project_id) === project_id);
+const valid_or_believed_at_query_first = first_if((entry) => entry.valid_at_query || entry.believed_at_query);
+const current_first = first_if((entry) => entry.is_current);
+const latest_recorded_first: entry_order = (a, b) => b.recorded_at - a.recorded_at;
 
+// Historical recall returns every relevant version of every memory, so the reply keeps only the
+// versions that fit the token budget.
 const shape_historical = (result: HistoricalRecallResult, project_id: string, budget: number, full_records: boolean) => {
     const { timeline, trace } = result;
-    const is_linked = ({ node }: TimelineEntry) => Number((node.metadata.project_id ?? project_id) !== project_id);
-    const ranked = [...timeline.entries].sort((a, b) => is_linked(a) - is_linked(b) || query_rank(b) - query_rank(a) || b.recorded_at - a.recorded_at);
+    const own_first = own_project_first(project_id);
+    const ranked = [...timeline.entries].sort((a, b) =>
+        own_first(a, b) || valid_or_believed_at_query_first(a, b) || current_first(a, b) || latest_recorded_first(a, b));
     const context = build_context_packet(ranked, budget, { query_terms: trace.intent.terms });
     const included = new Set(context.items.map((node) => node.id));
     const kept = timeline.entries.filter((entry) => included.has(entry.id));

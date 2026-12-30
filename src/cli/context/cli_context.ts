@@ -95,7 +95,7 @@ export const command_flags = (context: cli_context, local: readonly string[]) =>
     catch (error) { throw new cli_error('validation_error', error instanceof Error ? error.message : String(error), exit_codes.validation); }
 };
 
-// Every CLI command reads and writes this partition. --user names the reader for permission checks.
+// --user names the reader for permission checks, not this partition.
 export const cli_partition = { tenant_id: 'default', user_id: 'default' };
 
 export const memory_config = (context: cli_context) => {

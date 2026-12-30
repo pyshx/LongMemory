@@ -94,6 +94,10 @@ export function migrations(): Migration[] {
     ];
 }
 
+// Purges and read-only opens do not migrate, so a table that a later version added may be missing.
+export const table_exists = (db: Database.Database, name: string): boolean =>
+    db.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name=?`).get(name) !== undefined;
+
 export function apply_migrations(db: Database.Database, now = Date.now()): number[] {
     db.exec(`CREATE TABLE IF NOT EXISTS migrations (
         version INTEGER PRIMARY KEY,

@@ -19,8 +19,7 @@ export type project_root = { project_id: string; root_world_id: string };
 
 type recall_result = Awaited<ReturnType<long_memory['recall']>>;
 
-// The projects an operator linked to this one. They are only ever read: writes and permission checks
-// keep to the project itself.
+// An operator's link lets a reader limited to this project read these projects too, but never write to them.
 export async function linked_projects(memory: long_memory, project: project_root): Promise<project_root[]> {
     const linked = await memory.linkedProjects(project.project_id);
     if (!linked.length) return [];
@@ -30,24 +29,28 @@ export async function linked_projects(memory: long_memory, project: project_root
     });
 }
 
-// Recalls from the project as if it had no links, then lets each linked project use the tokens and
-// result count that are left. A linked entry that repeats one of the project's own is left out.
+const joining_newline_tokens = 1;
+
+const limits_left_after = (result: recall_result, query: public_recall_query): Pick<public_recall_query, 'token_budget' | 'k'> => ({
+    token_budget: 'context' in result && query.token_budget !== undefined ? query.token_budget - result.context.tokens_used - joining_newline_tokens : query.token_budget,
+    k: 'items' in result && query.k !== undefined ? query.k - result.items.length : query.k,
+});
+
+const is_used_up = (limit: number | undefined) => limit !== undefined && limit <= 0;
+
 export async function recall_with_linked(memory: long_memory, project: project_root, query: public_recall_query): Promise<recall_result> {
     let result = await memory.recall({ ...query, world_id: project.root_world_id });
     for (const linked of await linked_projects(memory, project)) {
-        const token_budget = 'context' in result && query.token_budget !== undefined ? query.token_budget - result.context.tokens_used - 1 : query.token_budget;
-        const k = 'items' in result && query.k !== undefined ? query.k - result.items.length : query.k;
-        if ((token_budget ?? 1) <= 0 || (k ?? 1) <= 0) break;
+        const limits = limits_left_after(result, query);
+        if (is_used_up(limits.token_budget) || is_used_up(limits.k)) break;
         result = append_recall(result, await memory.recall({
-            ...query, token_budget, k, world_id: linked.root_world_id, not_repeating_world_id: project.root_world_id,
+            ...query, ...limits, world_id: linked.root_world_id, not_repeating_world_id: project.root_world_id,
             permission_context: { ...query.permission_context, project_ids: [linked.project_id] },
         }));
     }
     return result;
 }
 
-// Both results come from one query, so they have one shape. Trace fields other than the candidates
-// and their number describe the project's own recall.
 function append_recall(own: recall_result, linked: recall_result): recall_result {
     if ('timeline' in own) {
         if (!('timeline' in linked)) return own;
